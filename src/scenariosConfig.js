@@ -21,8 +21,8 @@ export const PROFESSIONS_GROUPS = {
   },
   groupe4: {
     id: "g4",
-    label: "Chef d'Entreprise / Profession Libérale / Travailleur indépendant",
-    roles: ["Chef d'Entreprise", "Chef d'entreprise", "chef d'entreprise", "chef dentreprise", "Profession Libérale", "Profession libérale", "profession libérale", "profession liberale", "PM", "pm", "Travailleur indépendants", "Travailleur indépendant"]
+    label: "Chef d'Entreprise / Profession Libérale",
+    roles: ["Chef d'Entreprise", "Chef d'entreprise", "chef d'entreprise", "chef dentreprise", "Profession Libérale", "Profession libérale", "profession libérale", "profession liberale", "PM", "pm", "Médecin", "Medecin", "Docteur", "Avocat", "Pharmacien", "Architecte", "Notaire", "Expert"]
   }
 };
 
@@ -69,7 +69,7 @@ export const AML_SCENARIOS = [
         ? `Plafond de garanties (${data.valeurFmt}) normal pour un ${data.produitCourt}, en phase avec le profil (${data.profNaturelle}). Dossier classé.`
         : `Capitaux assurés (${data.valeurFmt}) cohérents avec le bien garanti et l'activité du client (${data.profNaturelle}), rien à signaler.`,
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Examen sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Somme des capitaux assurés Non-Vie (${data.valeurFmt}) excédant le seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT pour la catégorie ${rule.label}.\n3. ANALYSE KYC : Sociétaire ${data.nom} (${data.profession}), risque ${data.risque}.\n4. POINTS DE CONTRÔLE : Contrôle de la réalité du bien assuré et adéquation des garanties au titre du produit ${data.produit}. Aucune anomalie LCB-FT.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Examen sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}${data.quittance ? `, Quittance n°${data.quittance}` : ''}, ${data.agence}).\n2. DÉCLENCHEUR : Somme des capitaux assurés Non-Vie (${data.valeurFmt}) ${data.depasseSeuil === false ? 'contrôlée au regard du' : 'excédant le'} seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT pour la catégorie ${rule.label}.\n3. ANALYSE KYC : Sociétaire ${data.nom} (${data.profession}), risque ${data.risque}.\n4. POINTS DE CONTRÔLE : Contrôle de la réalité du bien assuré et adéquation des garanties au titre du produit ${data.produit}. Aucune anomalie LCB-FT.`
   },
   {
     id: 2,
@@ -99,7 +99,7 @@ export const AML_SCENARIOS = [
     motifClotureTemplate: (data) =>
       `Prime de ${data.valeurFmt} conforme au tarif du ${data.produitCourt} et aux revenus du client (${data.profNaturelle}), alerte écartée.`,
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Quittance émise sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Prime Non-Vie de ${data.valeurFmt} excédant le seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. ANALYSE KYC : Cohérence des revenus déclarés (${data.profession}) avec le paiement de la prime pour le produit ${data.produit}. Mode d'encaissement régulier.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Quittance émise sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}${data.quittance ? `, Quittance n°${data.quittance}` : ''}, ${data.agence}).\n2. DÉCLENCHEUR : Prime Non-Vie de ${data.valeurFmt} ${data.depasseSeuil === false ? 'analysée au regard du' : 'excédant le'} seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. ANALYSE KYC : Cohérence des revenus déclarés (${data.profession}) avec le paiement de la prime pour le produit ${data.produit}. Mode d'encaissement régulier.`
   },
   {
     id: 3,
@@ -252,7 +252,7 @@ export const AML_SCENARIOS = [
     motifClotureTemplate: (data) =>
       `Capital habitation (${data.valeurFmt}) cohérent avec le bien assuré et la situation du client (${data.profNaturelle}), RAS.`,
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Contrat multirisque habitation ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Capital garanti (${data.valeurFmt}) supérieur au seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. CONTRÔLE : Titre de propriété et cohérence de l'expertise pour le logement couvert par le produit ${data.produit}.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Contrat multirisque habitation ${data.libelleProduit || data.produit} (Police n°${data.police}${data.quittance ? `, Quittance n°${data.quittance}` : ''}, ${data.agence}).\n2. DÉCLENCHEUR : Capital garanti (${data.valeurFmt}) ${data.depasseSeuil === false ? 'examiné au regard du' : 'supérieur au'} seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. CONTRÔLE : Titre de propriété et cohérence de l'expertise pour le logement couvert par le produit ${data.produit}.`
   },
   {
     id: 9,

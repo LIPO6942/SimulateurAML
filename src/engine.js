@@ -8,16 +8,20 @@ export { AML_SCENARIOS, PROFESSIONS_GROUPS, PAYS_RISQUE_ELEVE, AGENCES_MAPPING, 
  * Détermine le groupe d'activité socio-professionnel (g1, g2, g3, g4)
  */
 export function getGroupe(activite = "") {
-  const a = (activite || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const a = (activite || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  if (["faible", "g1", "groupe1"].includes(a)) return "faible";
+  if (["moyen", "g2", "groupe2"].includes(a)) return "moyen";
+  if (["retraite", "g3", "groupe3"].includes(a)) return "retraite";
+  if (["eleve", "g4", "groupe4"].includes(a)) return "eleve";
 
+  if (PROFESSIONS_GROUPS.groupe1.roles.some(r => a.includes(r.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""))) || a.includes("independant")) {
+    return "faible"; // g1 (Élève, Étudiant, Sans prof, Travailleur indépendant)
+  }
   if (PROFESSIONS_GROUPS.groupe3.roles.some(r => a.includes(r.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")))) {
     return "retraite"; // g3
   }
   if (PROFESSIONS_GROUPS.groupe4.roles.some(r => a.includes(r.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")))) {
     return "eleve"; // g4 (Chef d'entreprise, Prof libérale)
-  }
-  if (PROFESSIONS_GROUPS.groupe1.roles.some(r => a.includes(r.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")))) {
-    return "faible"; // g1 (Élève, Étudiant, Sans prof, Indépendant)
   }
   return "moyen"; // g2 (Salarié, Fonctionnaire) par défaut
 }
@@ -128,6 +132,8 @@ export function formatProfessionHuman(profession = "") {
   if (upperNorm.includes("SALARI")) return "salarié";
   if (upperNorm.includes("COMMERCANT")) return "commerçant";
   if (upperNorm.includes("LIBERAL")) return "profession libérale";
+  if (upperNorm === "SURVEILLANT GENERALE") return "surveillant général";
+  if (upperNorm === "SURVEILLANTE GENERALE") return "surveillante générale";
   const cleaned = p.replace(/\s*\(CABINET\)\s*/i, "").trim();
   if (["PDG", "DG", "PM", "ONG"].includes(cleaned.toUpperCase())) return cleaned.toUpperCase();
   return cleaned.toLowerCase();
@@ -169,6 +175,7 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
   const profession = client.activite || client.LIB_PROF || "Salarié";
   const risque = client.niveauRisque || "RM/RF";
   const police = client.police || client.N_POLICE || "En cours";
+  const quittance = client.quittance || client.N_QUITTANCE || "";
   const rawAgence = client.agence || client.AGENCE || client.CODE_AGENCE || client.C_AGENCE || "";
   const agencyInfo = resolveAgencyInfo(rawAgence);
   const agence = agencyInfo.found
@@ -181,6 +188,7 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
     profNaturelle: formatProfessionHuman(profession),
     risque,
     police,
+    quittance,
     agence,
     agenceShort: agencyInfo.found ? agencyInfo.labelAvecDelegation : agence,
     agenceInfo: agencyInfo,
@@ -194,6 +202,7 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
     valeurFmt: matchInfo.valeurFmt || `${matchInfo.valeur} TND`,
     valeurBienFmt: client.valeurBien ? `${client.valeurBien.toLocaleString('fr-TN')} TND` : null,
     delai_jours: matchInfo.delai_jours,
+    depasseSeuil: matchInfo.depasseSeuil,
     matchRule: matchInfo.rule
   };
 
@@ -655,7 +664,9 @@ export function resolveProductInfo(profile = {}) {
  * Moteur principal : évalue un profil ou une transaction contre les 13 SCÉNARIOS RÉGLEMENTAIRES
  */
 export function checkAlert(profile = {}) {
-  const groupeSlug = getGroupe(profile.activite || profile.LIB_PROF || "salarié");
+  const groupeSlug = profile.groupeOverride
+    ? getGroupe(profile.groupeOverride)
+    : getGroupe(profile.statutProfessionnel || profile.activite || profile.LIB_PROF || "salarié");
   const groupeKey = mapGroupeKey(groupeSlug);
   const isRisqueEleve = profile.niveauRisque === "RE" || profile.riskValue === "Risque Elevé" || !!profile.niveauRisqueElevé;
   const risqueLabel = isRisqueEleve ? "RE" : "RM/RF";

@@ -11,6 +11,8 @@ import {
   EXEMPLE_TAXI
 } from './groqService.js';
 import { resolveAgencyInfo } from './agencesMapping.js';
+import { AML_SCENARIOS } from './engine.js';
+import { parseMontantTnd } from './groqService.js';
 
 export default function TransactionCaptureAnalyzer() {
   const [inputMode, setInputMode] = useState("text"); // "text" ou "image"
@@ -25,6 +27,9 @@ export default function TransactionCaptureAnalyzer() {
   const [loadingStep, setLoadingStep] = useState("");
   const [error, setError] = useState(null);
   const [showFieldsEditor, setShowFieldsEditor] = useState(false);
+  const [scenarioOverride, setScenarioOverride] = useState("auto");
+  const [groupeOverride, setGroupeOverride] = useState("auto");
+  const [risqueOverride, setRisqueOverride] = useState("auto");
   const [result, setResult] = useState(null);
   const [copiedField, setCopiedField] = useState(null);
   const dropZoneRef = useRef(null);
@@ -38,9 +43,19 @@ export default function TransactionCaptureAnalyzer() {
 
   // Application de nouvelles données extraites (texte ou image)
   const applyExtractedFields = useCallback((fields, noticeMsg = null) => {
+    const nextScen = fields?.SCENARIO_REGTOOLS || "auto";
+    const nextGrp = fields?.STATUT_PRO_REGTOOLS || "auto";
+    const nextRisk = fields?.RISK_REGTOOLS || "auto";
+    setScenarioOverride(nextScen);
+    setGroupeOverride(nextGrp);
+    setRisqueOverride(nextRisk);
     setExtractedFields(fields);
     setPastedText(formatFieldsToText(fields));
-    const evalRes = evaluateTransactionLocally(fields);
+    const evalRes = evaluateTransactionLocally(fields, {
+      scenarioOverride: nextScen,
+      groupeOverride: nextGrp,
+      risqueOverride: nextRisk
+    });
     setResult(evalRes);
     if (noticeMsg) {
       setPasteNotice(noticeMsg);
@@ -242,9 +257,34 @@ export default function TransactionCaptureAnalyzer() {
     setPastedText(text);
     const parsed = parseTableText(text);
     if (parsed && Object.keys(parsed).length > 0) {
+      const nextScen = parsed.SCENARIO_REGTOOLS || scenarioOverride;
+      const nextGrp = parsed.STATUT_PRO_REGTOOLS || groupeOverride;
+      const nextRisk = parsed.RISK_REGTOOLS || risqueOverride;
+      if (parsed.SCENARIO_REGTOOLS) setScenarioOverride(parsed.SCENARIO_REGTOOLS);
+      if (parsed.STATUT_PRO_REGTOOLS) setGroupeOverride(parsed.STATUT_PRO_REGTOOLS);
+      if (parsed.RISK_REGTOOLS) setRisqueOverride(parsed.RISK_REGTOOLS);
       setExtractedFields(parsed);
-      const evalRes = evaluateTransactionLocally(parsed);
+      const evalRes = evaluateTransactionLocally(parsed, {
+        scenarioOverride: nextScen,
+        groupeOverride: nextGrp,
+        risqueOverride: nextRisk
+      });
       setResult(evalRes);
+    }
+  };
+
+  // Mise à jour immédiate lorsqu'on précise le scénario / statut / risque RegTools
+  const handleContextOverrideChange = (type, value) => {
+    const nextOpts = {
+      scenarioOverride: type === 'scenario' ? value : scenarioOverride,
+      groupeOverride: type === 'groupe' ? value : groupeOverride,
+      risqueOverride: type === 'risque' ? value : risqueOverride
+    };
+    if (type === 'scenario') setScenarioOverride(value);
+    if (type === 'groupe') setGroupeOverride(value);
+    if (type === 'risque') setRisqueOverride(value);
+    if (extractedFields && Object.keys(extractedFields).length > 0) {
+      setResult(evaluateTransactionLocally(extractedFields, nextOpts));
     }
   };
 
@@ -281,21 +321,55 @@ export default function TransactionCaptureAnalyzer() {
       if (inputMode === 'image' && imageBase64 && apiKey) {
         setLoadingStep("Lecture visuelle de la capture via Groq Vision (Qwen 3.8 27B)...");
         const aiResult = await analyzeTransactionImageWithGroq(imageBase64);
+        let nextFields = {};
         if (aiResult.champs_extraits) {
-          const merged = { ...extractedFields, ...aiResult.champs_extraits };
-          setExtractedFields(merged);
-          setPastedText(formatFieldsToText(merged));
+          for (const [k, v] of Object.entries(aiResult.champs_extraits)) {
+            if (k === 'autres' && v && typeof v === 'object') {
+              for (const [ak, av] of Object.entries(v)) {
+                if (av !== undefined && av !== null && String(av).trim() !== '') {
+                  nextFields[ak] = av;
+                }
+              }
+            } else if (v !== undefined && v !== null && String(v).trim() !== '') {
+              nextFields[k] = v;
+            }
+          }
+          setExtractedFields(nextFields);
+          setPastedText(formatFieldsToText(nextFields));
         }
-        setResult(aiResult);
+        const imgScen = nextFields.SCENARIO_REGTOOLS || scenarioOverride;
+        const imgGrp = nextFields.STATUT_PRO_REGTOOLS || groupeOverride;
+        const imgRisk = nextFields.RISK_REGTOOLS || risqueOverride;
+        if (nextFields.SCENARIO_REGTOOLS && scenarioOverride === "auto") setScenarioOverride(nextFields.SCENARIO_REGTOOLS);
+        if (nextFields.STATUT_PRO_REGTOOLS && groupeOverride === "auto") setGroupeOverride(nextFields.STATUT_PRO_REGTOOLS);
+        if (nextFields.RISK_REGTOOLS && risqueOverride === "auto") setRisqueOverride(nextFields.RISK_REGTOOLS);
+
+        if (scenarioOverride !== "auto" || groupeOverride !== "auto" || risqueOverride !== "auto") {
+          setResult(evaluateTransactionLocally(nextFields, {
+            scenarioOverride: imgScen,
+            groupeOverride: imgGrp,
+            risqueOverride: imgRisk
+          }));
+        } else {
+          setResult(aiResult);
+        }
       } else {
         setLoadingStep("Évaluation experte LCB-FT en cours...");
-        const aiResult = await evaluateTransactionDataWithGroq(extractedFields);
+        const aiResult = await evaluateTransactionDataWithGroq(extractedFields, {
+          scenarioOverride,
+          groupeOverride,
+          risqueOverride
+        });
         setResult(aiResult);
       }
     } catch (err) {
       console.warn("Erreur IA, bascule sur le moteur local :", err);
       setError(`Notice IA : ${err.message}. Résultat calculé via le moteur réglementaire interne.`);
-      const localResult = evaluateTransactionLocally(extractedFields);
+      const localResult = evaluateTransactionLocally(extractedFields, {
+        scenarioOverride,
+        groupeOverride,
+        risqueOverride
+      });
       setResult(localResult);
     } finally {
       setLoading(false);
@@ -306,7 +380,11 @@ export default function TransactionCaptureAnalyzer() {
   // Réévaluation instantanée locale (sans appel réseau)
   const handleRunLocalAnalysis = () => {
     setError(null);
-    const localResult = evaluateTransactionLocally(extractedFields);
+    const localResult = evaluateTransactionLocally(extractedFields, {
+      scenarioOverride,
+      groupeOverride,
+      risqueOverride
+    });
     setResult(localResult);
   };
 
@@ -469,6 +547,9 @@ export default function TransactionCaptureAnalyzer() {
                   </span>
                 )}
                 <span className="preview-chip">💰 Prime: <strong>{result?.analyse?.montant_converti_tnd || (extractedFields.PRIME_ENCAIS ? extractedFields.PRIME_ENCAIS + ' millimes' : "N/A")}</strong></span>
+                {extractedFields.MAX_CAP && (
+                  <span className="preview-chip">🏦 Capital (MAX_CAP): <strong>{parseMontantTnd(extractedFields.MAX_CAP, 0).toLocaleString('fr-TN')} DT</strong></span>
+                )}
                 <span className="preview-chip">💳 Mode: <strong>{String(extractedFields.M) === "1" ? "Espèces (M=1)" : "Autre"}</strong></span>
                 <span className="preview-chip">📑 Police: <strong>{extractedFields.N_POLICE || "N/A"}</strong></span>
                 <span className="preview-chip">🏢 Agence: <strong>{agencyInfo.displayWithCode}</strong></span>
@@ -564,6 +645,63 @@ export default function TransactionCaptureAnalyzer() {
               </ol>
             </div>
 
+            {/* CONTEXTE D'ALERTE REGTOOLS (SCÉNARIO / STATUT PRO / RISQUE) */}
+            <div style={{ background: 'var(--bg-accent)', border: '1px solid var(--border-color)', borderRadius: 8, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                🎯 Contexte de l'alerte RegTools
+              </div>
+              <div className="fld" style={{ gap: 4 }}>
+                <label style={{ fontSize: '0.76rem' }}>Scénario déclenché dans RegTools</label>
+                <select
+                  className="fld-inp"
+                  style={{ fontSize: '0.82rem', padding: '6px 8px' }}
+                  value={scenarioOverride}
+                  onChange={(e) => handleContextOverrideChange('scenario', e.target.value)}
+                >
+                  <option value="auto">
+                    {scenarioOverride !== "auto"
+                      ? "⚡ Revenir à la détection automatique"
+                      : `⚡ Détection auto (${analyse.scenario_utilise && analyse.scenario_utilise !== "AUCUN" ? analyse.scenario_utilise : "Sous seuil espèces"})`}
+                  </option>
+                  {AML_SCENARIOS.map(sc => (
+                    <option key={sc.code} value={sc.code}>
+                      {sc.code} — {sc.description}
+                    </option>
+                  ))}
+                  <option value="NONE">Aucun scénario (contrôle espèces seul)</option>
+                </select>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <div className="fld" style={{ gap: 4 }}>
+                  <label style={{ fontSize: '0.76rem' }}>Statut pro (RegTools)</label>
+                  <select
+                    className="fld-inp"
+                    style={{ fontSize: '0.8rem', padding: '6px 8px' }}
+                    value={groupeOverride}
+                    onChange={(e) => handleContextOverrideChange('groupe', e.target.value)}
+                  >
+                    <option value="auto">Auto (LIB_PROF)</option>
+                    <option value="faible">G1 — Indép. / Étud. / Sans prof. (50k)</option>
+                    <option value="moyen">G2 — Salarié / Fonct. (150k)</option>
+                    <option value="retraite">G3 — Retraité (200k)</option>
+                    <option value="eleve">G4 — Chef ent. / Prof. lib. (500k)</option>
+                  </select>
+                </div>
+                <div className="fld" style={{ gap: 4 }}>
+                  <label style={{ fontSize: '0.76rem' }}>Risque (RegTools)</label>
+                  <select
+                    className="fld-inp"
+                    style={{ fontSize: '0.8rem', padding: '6px 8px' }}
+                    value={risqueOverride}
+                    onChange={(e) => handleContextOverrideChange('risque', e.target.value)}
+                  >
+                    <option value="auto">RM / Risque Moyen / Faible</option>
+                    <option value="RE">Risque Élevé (RE)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
             <div className="analyzer-cta-buttons">
               <button
                 className="run main-analyze-btn"
@@ -632,23 +770,105 @@ export default function TransactionCaptureAnalyzer() {
             </div>
           </div>
 
-          {/* SCÉNARIOS RÉGLEMENTAIRES DÉTECTÉS PARMI LES 13 */}
-          {analyse.alertes_detectees?.length > 0 && (
-            <div className="card anim-up" style={{ marginBottom: 16, borderLeft: '4px solid var(--text-warning)' }}>
-              <div className="card-hd" style={{ paddingBottom: 6 }}>
-                <h4 style={{ margin: 0, fontSize: '0.95rem' }}>
-                  🎯 Scénarios réglementaires identifiés ({analyse.alertes_detectees.length}/13) :
-                </h4>
+          {/* SCÉNARIO CAPTÉ & SÉLECTEUR INTERACTIF POUR ADAPTER LE COMMENTAIRE */}
+          {(() => {
+            const detectedCode = analyse.scenario_utilise && analyse.scenario_utilise !== "AUCUN"
+              ? analyse.scenario_utilise
+              : (analyse.alertes_detectees?.[0]?.code || "NONE");
+            const activeCode = scenarioOverride !== "auto" ? scenarioOverride : detectedCode;
+            const activeScenario = AML_SCENARIOS.find(s => s.code === activeCode);
+            const isManual = scenarioOverride !== "auto";
+
+            return (
+              <div className="card anim-up" style={{ marginBottom: 16, borderLeft: `4px solid ${isManual ? 'var(--text-accent)' : 'var(--text-warning)'}` }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={{ flex: '1 1 320px' }}>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', marginBottom: 4 }}>
+                      {isManual ? "✏️ Scénario sélectionné manuellement" : "🔍 Scénario capté automatiquement"}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span className={`chip ${activeScenario ? (activeScenario.gravite === 'critique' ? 'c-red' : 'c-ora') : 'c-grn'}`} style={{ padding: '5px 10px', fontSize: '0.86rem', fontWeight: 700 }}>
+                        {activeScenario ? `${activeScenario.code} — ${activeScenario.description}` : "Aucun scénario — Contrôle espèces sous seuil (< 5 000 DT)"}
+                      </span>
+                      {analyse.groupe_utilise && (
+                        <span className="chip" style={{ fontSize: '0.78rem' }}>
+                          Groupe : {analyse.groupe_utilise}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', flex: '1 1 340px', justifyContent: 'flex-end' }}>
+                    <div className="fld" style={{ gap: 2, minWidth: 240 }}>
+                      <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                        Pas le bon scénario ? Changer ici (adapte les textes) :
+                      </label>
+                      <select
+                        className="fld-inp"
+                        style={{ fontSize: '0.82rem', padding: '6px 8px' }}
+                        value={scenarioOverride}
+                        onChange={(e) => handleContextOverrideChange('scenario', e.target.value)}
+                      >
+                        <option value="auto">
+                          {isManual
+                            ? "⚡ Revenir à la détection automatique"
+                            : `⚡ Auto (${detectedCode !== "NONE" ? detectedCode : "Sous seuil espèces"})`}
+                        </option>
+                        {AML_SCENARIOS.map(sc => (
+                          <option key={sc.code} value={sc.code}>
+                            {sc.code} — {sc.description}
+                          </option>
+                        ))}
+                        <option value="NONE">Aucun scénario (contrôle espèces sous seuil)</option>
+                      </select>
+                    </div>
+                    <div className="fld" style={{ gap: 2, minWidth: 165 }}>
+                      <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                        Statut pro (RegTools) :
+                      </label>
+                      <select
+                        className="fld-inp"
+                        style={{ fontSize: '0.8rem', padding: '6px 8px' }}
+                        value={groupeOverride}
+                        onChange={(e) => handleContextOverrideChange('groupe', e.target.value)}
+                      >
+                        <option value="auto">Auto (LIB_PROF)</option>
+                        <option value="faible">G1 — Indép. / Étud. (50k)</option>
+                        <option value="moyen">G2 — Salarié / Fonct. (150k)</option>
+                        <option value="retraite">G3 — Retraité (200k)</option>
+                        <option value="eleve">G4 — Chef ent. / Lib. (500k)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {analyse.alertes_detectees?.length > 1 && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border-color)', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginRight: 4 }}>
+                      Autres scénarios détectés (cliquer pour basculer) :
+                    </span>
+                    {analyse.alertes_detectees.map(a => (
+                      <button
+                        key={a.id || a.code}
+                        type="button"
+                        onClick={() => handleContextOverrideChange('scenario', a.code)}
+                        className={`chip ${a.gravite === 'critique' ? 'c-red' : 'c-ora'}`}
+                        style={{
+                          cursor: 'pointer',
+                          border: activeCode === a.code ? '2px solid var(--text-accent)' : '1px solid transparent',
+                          fontWeight: activeCode === a.code ? 700 : 500,
+                          padding: '4px 10px',
+                          fontSize: '0.8rem'
+                        }}
+                      >
+                        {a.code} — {a.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-                {analyse.alertes_detectees.map(a => (
-                  <span key={a.id} className={`chip ${a.gravite === 'critique' ? 'c-red' : 'c-ora'}`} style={{ padding: '6px 12px', fontSize: '0.85rem' }}>
-                    <strong>{a.code}</strong> — {a.label}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* GRILLE DES LIVRABLES DÉCISIONNELS (CLÔTURE, INVESTIGATION, SOUPÇON) */}
           <div className="copy-cards-grid">

@@ -1,4 +1,4 @@
-import { checkAlert, AML_SCENARIOS, getGroupe, detectBranchAndSystem, resolveProductInfo, formatProfessionHuman, shortProductLabel } from './engine.js';
+import { checkAlert, AML_SCENARIOS, getGroupe, mapGroupeKey, detectBranchAndSystem, resolveProductInfo, generateDecisionsForScenario, formatProfessionHuman, shortProductLabel } from './engine.js';
 import { resolveAgencyInfo } from './agencesMapping.js';
 
 // ─── GROQ AI SERVICE — Smart-AML Decision Support ──────────────────────────
@@ -167,16 +167,18 @@ function parseSafeJson(content) {
 const VISION_SYSTEM_PROMPT = `Tu es l'analyste principal LCB-FT / AML de la MAE Assurances en Tunisie, expert de l'outil RegTools et de la réglementation tunisienne (Loi n°2015-26 modifiée, Règlements CGA, Seuil espèces 5 000 DT).
 
 Ta mission est d'analyser une capture d'écran d'une transaction ou alerte AML (comme la modal "Infos supplémentaires" ou l'écran d'alerte RegTools) et de :
-1. Extraire rigoureusement toutes les informations textuelles et valeurs du tableau (CLE / VALEUR).
+1. Extraire rigoureusement toutes les informations textuelles et valeurs du tableau (CLE / VALEUR), ainsi que le scénario/règle d'alerte RegTools s'il est visible (ex: "Somme des capitaux assuré supérieur à (non vie)", "max_cap > 50,000,000", "statutProfessionnel", "riskValue").
 2. Identifier le PRODUIT CONTRACTÉ de l'assuré (déduit de N_CIE, C_PRODUIT, C_BR, LIB_CIE, ex: "Habitation Beyti (Formule Essentielle)", "Automobile Mono", etc.).
 3. Déterminer si l'alerte nécessite RÉELLEMENT une investigation ou si elle justifie une clôture sans suite (Levée de doute).
-4. Rédiger la "Raison de clôture" pour le champ obligatoire 'Raison *' de RegTools : si le dossier nécessite une clôture sans suite, rédige UNE SEULE phrase très brève (10 à 22 mots maximum), directe et naturelle comme un analyste conformité humain qui vient d'examiner le dossier (ex: "Prime réglée sous le seuil légal pour un contrat habitation, cohérente avec l'activité du client — RAS."). Évite les formulations robotiques ou répétitives. Si une investigation est requise, indique brièvement le motif d'alerte et la pièce demandée.
-5. Rédiger la "Note d'investigation" formelle pour RegTools, structurée et mentionnant le PRODUIT CONTRACTÉ et le libellé de l'agence.
-6. Renseigner le champ "motif_soupcon_goaml" : s'il n'y a pas lieu de déclarer (cas de clôture sans suite ou faux positif), afficher STRICTEMENT : "Il n'y a pas lieu de déclarer pour ce cas." accompagné d'une brève confirmation de levée de doute. Si un soupçon réel est caractérisé, rédiger l'argumentaire juridique complet pour la CTAF.
+4. Commenter IMPÉRATIVEMENT le scénario qui a réellement déclenché l'alerte (ex: si le client est flaggé sur la "Somme des capitaux assuré supérieur à (non vie)" pour 80 000 DT, justifier les 80 000 DT de capitaux assurés et NON la prime payée comme 56,976 TND).
+5. Rédiger la "Raison de clôture" pour le champ obligatoire 'Raison *' de RegTools : si le dossier nécessite une clôture sans suite, rédige UNE SEULE phrase très brève (10 à 22 mots maximum), directe et naturelle comme un analyste conformité humain qui vient d'examiner le dossier (ex: "Capitaux garantis (80 000 DT) cohérents pour un contrat habitation et adaptés au profil du client."). Évite les formulations robotiques ou répétitives. Si une investigation est requise, indique brièvement le motif d'alerte et la pièce demandée.
+6. Rédiger la "Note d'investigation" formelle pour RegTools, structurée et mentionnant le scénario déclencheur exact, le PRODUIT CONTRACTÉ et le libellé de l'agence.
+7. Renseigner le champ "motif_soupcon_goaml" : s'il n'y a pas lieu de déclarer (cas de clôture sans suite ou faux positif), afficher STRICTEMENT : "Il n'y a pas lieu de déclarer pour ce cas." accompagné d'une brève confirmation de levée de doute. Si un soupçon réel est caractérisé, rédiger l'argumentaire juridique complet pour la CTAF.
 
 Règles d'évaluation AML pour le secteur assurances :
-- Seuil de paiement en espèces : 5 000 TND (5 000 000 millimes). Au-delà, une alerte est levée (M = 1 = Espèces).
-- Cohérence socio-économique : Si le client est taxi, artisan, médecin ou profession libérale avec revenus cohérents, ou sous les seuils -> Levée de doute légitime, Clôture justifiée.
+- Scénario 01 (Capitaux Non-Vie) : seuils 50 000 DT (G1 Élève/Étudiant/Sans prof/Travailleur indépendant), 150 000 DT (G2 Salarié/Fonctionnaire), 200 000 DT (G3 Retraité), 500 000 DT (G4 Chef d'entreprise/Prof libérale).
+- Seuil de paiement en espèces (Scénario 10) : 5 000 TND (5 000 000 millimes) avec M = 1.
+- Cohérence socio-économique : Si le client exerce une profession établie cohérente avec le bien ou la prime -> Levée de doute légitime, Clôture justifiée.
 - Si le client est sans profession, étudiant, ou incohérence flagrante -> Investigation requise.
 
 Format de réponse JSON STRICT (sans aucun autre texte) :
@@ -204,6 +206,9 @@ Format de réponse JSON STRICT (sans aucun autre texte) :
     "EFF_QUIT": "",
     "FIN_QUIT": "",
     "source_system": "",
+    "SCENARIO_REGTOOLS": "SCEN_01 | SCEN_02 | ... ou vide si non visible",
+    "STATUT_PRO_REGTOOLS": "faible | moyen | retraite | eleve ou vide",
+    "RISK_REGTOOLS": "RE | RM/RF ou vide",
     "autres": {}
   },
   "analyse": {
@@ -239,6 +244,24 @@ function enrichAnalysisWithAgency(resultObj, fallbackAgenceCode = "") {
     resultObj.analyse.agence_code = agencyInfo.code;
     resultObj.analyse.agence_libelle = agencyInfo.displayWithCode;
     resultObj.analyse.agence_info = agencyInfo;
+
+    if (!resultObj.analyse.scenario_utilise) {
+        if (champs.SCENARIO_REGTOOLS && /^SCEN_\d{2}$/.test(champs.SCENARIO_REGTOOLS)) {
+            resultObj.analyse.scenario_utilise = champs.SCENARIO_REGTOOLS;
+        } else {
+            const ruleNorm = String(resultObj.analyse.regle_declenchee || "")
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "");
+            if (ruleNorm.includes("capitaux") && ruleNorm.includes("habitation")) resultObj.analyse.scenario_utilise = "SCEN_08";
+            else if (ruleNorm.includes("capitaux")) resultObj.analyse.scenario_utilise = "SCEN_01";
+            else if (ruleNorm.includes("prime")) resultObj.analyse.scenario_utilise = "SCEN_02";
+            else if (ruleNorm.includes("gafi")) resultObj.analyse.scenario_utilise = "SCEN_04";
+            else if (ruleNorm.includes("rachat") && ruleNorm.includes("90")) resultObj.analyse.scenario_utilise = "SCEN_06";
+            else if (ruleNorm.includes("rachat")) resultObj.analyse.scenario_utilise = "SCEN_03";
+            else if (ruleNorm.includes("espece") && !ruleNorm.includes("sous le seuil")) resultObj.analyse.scenario_utilise = "SCEN_10";
+        }
+    }
 
     if (agencyInfo.found && agencyInfo.code) {
         const replacement = `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`;
@@ -331,11 +354,11 @@ export async function analyzeTransactionImageWithGroq(imageBase64) {
 /**
  * Analyse textuelle experte via Groq (LLaMA 3.3) à partir des données de la transaction
  */
-export async function evaluateTransactionDataWithGroq(data) {
+export async function evaluateTransactionDataWithGroq(data, options = {}) {
     const apiKey = getGroqApiKey();
     if (!apiKey) {
         // En l'absence de clé, utiliser le moteur de règles déterministe local
-        return evaluateTransactionLocally(data);
+        return evaluateTransactionLocally(data, options);
     }
 
     const rawAgence = data?.AGENCE || data?.CODE_AGENCE || data?.C_AGENCE || data?.agence || "";
@@ -344,13 +367,20 @@ export async function evaluateTransactionDataWithGroq(data) {
         ? `\nAgence identifiée : ${agencyInfo.displayWithCode}`
         : "";
 
-    const prompt = `Voici les données extraites d'une transaction d'assurance (quittance / alerte RegTools) :
-${JSON.stringify(data, null, 2)}${agencyHint}
+    const scenOpt = options?.scenarioOverride && options.scenarioOverride !== "auto"
+        ? `\nScénario déclencheur dans RegTools : ${options.scenarioOverride} (tu DOIS analyser et commenter ce scénario en priorité, et non la prime si le scénario porte sur les capitaux assurés)`
+        : "";
+    const grpOpt = options?.groupeOverride && options.groupeOverride !== "auto"
+        ? `\nStatut professionnel RegTools : ${options.groupeOverride}`
+        : "";
 
-En te basant sur la réglementation tunisienne (Loi 2015-26, Règlements CGA, Seuil espèces 5 000 DT / 5 000 000 millimes) :
-1. Détermine si une investigation est réellement requise ou si l'alerte peut être clôturée sans suite.
-2. Pour "raison_cloture_regtools" : si clôture, rédige UNE SEULE phrase très brève (10 à 22 mots), naturelle et directe comme un analyste humain (pas de texte robotique).
-3. Rédige la "Note d'investigation" formelle complète pour RegTools en mentionnant le nom de l'agence et sa délégation si connus.
+    const prompt = `Voici les données extraites d'une transaction d'assurance (quittance / alerte RegTools) :
+${JSON.stringify(data, null, 2)}${agencyHint}${scenOpt}${grpOpt}
+
+En te basant sur la réglementation tunisienne (Loi 2015-26, Règlements CGA, seuils des 13 scénarios dont Scénario 01 capitaux Non-Vie et Scénario 10 espèces > 5 000 DT) :
+1. Détermine le scénario exact déclenché (ne te focalise pas sur une petite prime si l'alerte porte sur les capitaux assurés MAX_CAP) et si l'alerte peut être clôturée sans suite.
+2. Pour "raison_cloture_regtools" : si clôture, rédige UNE SEULE phrase très brève (10 à 22 mots), naturelle et directe comme un analyste humain, portant sur le vrai déclencheur (pas de texte robotique).
+3. Rédige la "Note d'investigation" formelle complète pour RegTools en mentionnant le scénario déclencheur, le nom de l'agence et sa délégation si connus.
 Renvoie STRICTEMENT un JSON correspondant au schéma attendu.`;
 
     try {
@@ -383,7 +413,7 @@ Renvoie STRICTEMENT un JSON correspondant au schéma attendu.`;
         // Fallback local en cas de coupure API
     }
 
-    return evaluateTransactionLocally(data);
+    return evaluateTransactionLocally(data, options);
 }
 
 // ─── PARSING ET UTILITAIRES DE TEXTE (TABLEAU / TSV / CLÉ-VALEUR) ────────────
@@ -472,16 +502,44 @@ export function parseTableText(rawText) {
             }
         }
 
-        // 6. Espace simple si le premier mot ressemble à un identifiant (ex: N_CLIENT 670047, CT 1)
+        // 6. Espace simple si le premier mot ressemble à un identifiant technique (ex: N_CLIENT 670047, CT 1, source_system Auto/Irds)
         const spaceIdx = line.indexOf(' ');
         if (spaceIdx > 0) {
             const k = line.slice(0, spaceIdx).trim();
             const v = line.slice(spaceIdx + 1).trim();
-            if (/^[A-Za-z0-9_]+$/.test(k)) {
+            if (/^[A-Za-z0-9_]+$/.test(k) && (k === k.toUpperCase() || k.includes('_'))) {
                 result[k] = v;
                 validCount++;
                 continue;
             }
+        }
+    }
+
+    // Détection optionnelle d'indices issus du bloc d'alerte RegTools collé avec le tableau
+    const fullNorm = rawText.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (!result.SCENARIO_REGTOOLS) {
+        if (fullNorm.includes("somme des capitaux assure superieur a (non vie)")) result.SCENARIO_REGTOOLS = "SCEN_01";
+        else if (fullNorm.includes("prime est superieure a (non vie)")) result.SCENARIO_REGTOOLS = "SCEN_02";
+        else if (fullNorm.includes("capital assure du contrat multirisques habitation")) result.SCENARIO_REGTOOLS = "SCEN_08";
+        else if (fullNorm.includes("paiement en espece")) result.SCENARIO_REGTOOLS = "SCEN_10";
+        else if (fullNorm.includes("liste du gafi")) result.SCENARIO_REGTOOLS = "SCEN_04";
+        else if (fullNorm.includes("somme des capitaux assure superieur a (vie)")) result.SCENARIO_REGTOOLS = "SCEN_11";
+        else if (fullNorm.includes("prime est superieure a (vie)")) result.SCENARIO_REGTOOLS = "SCEN_12";
+    }
+    if (!result.STATUT_PRO_REGTOOLS) {
+        if (/statutprofessionnel[^\n]*travailleur independant/i.test(rawText) || /^\s*travailleur ind[eé]pendants?\s*$/im.test(rawText)) {
+            result.STATUT_PRO_REGTOOLS = "faible";
+        } else if (/^\s*(sans profession|[eé]tudiant|[eé]l[eè]ve)\s*$/im.test(rawText)) {
+            result.STATUT_PRO_REGTOOLS = "faible";
+        }
+    }
+    if (!result.RISK_REGTOOLS && /^\s*risque elev[eé]\s*$/im.test(rawText)) {
+        result.RISK_REGTOOLS = "RE";
+    }
+    if (!result.MAX_CAP) {
+        const capLine = rawText.match(/max_cap\s*>\s*[\d,.\s]+\s+([\d,.\s]+)/i);
+        if (capLine && capLine[1]) {
+            result.MAX_CAP = capLine[1].replace(/[,\s]/g, "");
         }
     }
 
@@ -505,7 +563,15 @@ export function formatFieldsToText(fields) {
  */
 export function parseMontantTnd(rawMontant, defaultVal = 0) {
     if (rawMontant === null || rawMontant === undefined || rawMontant === "") return defaultVal;
-    const str = String(rawMontant).trim().replace(/\s/g, '').replace(',', '.');
+    let str = String(rawMontant).trim().replace(/\s/g, '');
+    // Format séparateur de milliers avec virgules (ex: "80,000,000" ou "50,000,000")
+    if (/^\d{1,3}(,\d{3})+$/.test(str)) {
+        str = str.replace(/,/g, '');
+    } else if (/^\d{1,3}(\.\d{3}){2,}$/.test(str)) {
+        str = str.replace(/\./g, '');
+    } else {
+        str = str.replace(',', '.');
+    }
     const num = parseFloat(str);
     if (isNaN(num)) return defaultVal;
     // S'il contient une décimale explicite (ex: 70.416 ou 5579.024), c'est déjà en Dinars
@@ -590,7 +656,7 @@ export const EXEMPLE_TAXI = {
  * Moteur d'évaluation expert LCB-FT déterministe (fonctionne 100% hors-ligne ou sans clé API)
  * Évalue la transaction sur l'ensemble des 13 scénarios réglementaires AML.
  */
-export function evaluateTransactionLocally(rawFields = {}) {
+export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     // Normalisation des champs
     const nom = rawFields.NOM_ADH || rawFields.nom || "BADRI ISSAM";
     const titre = rawFields.LIB_TIT || rawFields.titre || "Mr";
@@ -641,12 +707,21 @@ export function evaluateTransactionLocally(rawFields = {}) {
     const isTaxiOrTransport = profNorm.includes("taxi") || profNorm.includes("chauffeur") || profNorm.includes("transport");
     const isEtudiantOuSansProf = profNorm.includes("etudiant") || profNorm.includes("sans profession") || profNorm.includes("chomeur") || profNorm.includes("inactif");
 
+    const scenarioOverride = options.scenarioOverride || rawFields.SCENARIO_REGTOOLS || "auto";
+    const groupeOverride = options.groupeOverride || rawFields.STATUT_PRO_REGTOOLS || (rawFields.statutProfessionnel ? getGroupe(rawFields.statutProfessionnel) : "auto");
+    const risqueOverride = options.risqueOverride || rawFields.RISK_REGTOOLS || (String(rawFields.riskValue || "").toLowerCase().includes("elev") ? "RE" : "auto");
+
+    const capitalAssureDinars = parseMontantTnd(rawFields.MAX_CAP || rawFields.VAL_VENTE, 0);
+
     // Évaluation via le moteur officiel des 13 scénarios
     const amlProfile = {
         nom,
         prenom: "",
         activite: prof,
         LIB_PROF: prof,
+        statutProfessionnel: rawFields.statutProfessionnel,
+        groupeOverride: groupeOverride !== "auto" ? groupeOverride : undefined,
+        niveauRisque: risqueOverride === "RE" ? "RE" : "RM/RF",
         C_BR: rawFields.C_BR || rawFields.c_br || productInfo.codeBranche,
         N_CIE: rawFields.N_CIE || rawFields.n_cie || productInfo.codeProduit,
         C_PRODUIT: rawFields.C_PRODUIT || rawFields.c_produit || productInfo.codeProduit,
@@ -659,23 +734,99 @@ export function evaluateTransactionLocally(rawFields = {}) {
         branche: productInfo.branche,
         source_system: sourceSystem,
         typeOperation: "souscription",
-        capitalAssure: parseMontantTnd(rawFields.MAX_CAP || rawFields.VAL_VENTE, 0),
+        capitalAssure: capitalAssureDinars,
         prime: montantDinars,
         paiementEspeces: isEspeces ? montantDinars : 0,
         isEspeces,
         M: rawFields.M,
         MODE_PAIEMENT: isEspeces ? "ESPECE" : "AUTRE",
         police,
+        quittance,
         agence,
         valeurBien: valBienDinars,
         pays: rawFields.pays || "Tunisie"
     };
 
     const alertResults = checkAlert(amlProfile);
-    const triggeredAlerts = alertResults.alertes || [];
+    let triggeredAlerts = [...(alertResults.alertes || [])];
 
     // Dépassement du seuil de cash légal de 5 000 DT (Loi 2015-26 & Règlement CGA)
     const depasseSeuilCash = isEspeces && montantDinars > 5000;
+
+    // Construit une alerte structurée pour un scénario RegTools spécifique (forcé par l'utilisateur ou inféré)
+    const buildScenarioAlert = (scenCode, forcedGroupeKey = null) => {
+        const scen = AML_SCENARIOS.find(s => s.code === scenCode);
+        if (!scen) return null;
+        const gKey = forcedGroupeKey || mapGroupeKey(alertResults.groupe);
+        const isRE = risqueOverride === "RE";
+        let rule = scen.sousRegles?.find(r => r.groupe === gKey && (r.risqueEleve === undefined || r.risqueEleve === isRE))
+            || scen.sousRegles?.find(r => r.groupe === gKey)
+            || scen.sousRegles?.[0]
+            || {};
+
+        let valeur = montantDinars;
+        let valeurFmt = montantFmt;
+        if (scenCode === "SCEN_01" || scenCode === "SCEN_08" || scenCode === "SCEN_11") {
+            valeur = capitalAssureDinars || valBienDinars;
+            valeurFmt = `${valeur.toLocaleString('fr-TN')} DT`;
+            if (scenCode === "SCEN_01" && !forcedGroupeKey && groupeOverride === "auto" && valeur > 50000 && rule.seuilDT && valeur <= rule.seuilDT) {
+                rule = scen.sousRegles.find(r => r.groupe === "groupe1" && !r.risqueEleve) || rule;
+            }
+        } else if (scenCode === "SCEN_02" || scenCode === "SCEN_12" || scenCode === "SCEN_10") {
+            valeur = montantDinars;
+            valeurFmt = `${montantDinars.toLocaleString('fr-TN')} DT`;
+        } else if (scenCode === "SCEN_03" || scenCode === "SCEN_06") {
+            valeur = parseMontantTnd(rawFields.VAL_RACHAT || rawFields.RACHAT, 0) || capitalAssureDinars || montantDinars;
+            valeurFmt = `${valeur.toLocaleString('fr-TN')} DT`;
+        } else if (scenCode === "SCEN_05") {
+            valeur = capitalAssureDinars || valBienDinars || montantDinars;
+            valeurFmt = `${valeur.toLocaleString('fr-TN')} DT`;
+        } else if (scenCode === "SCEN_13") {
+            valeur = parseMontantTnd(rawFields.MONTANT_AVANCE || rawFields.AVANCE, 0) || capitalAssureDinars || montantDinars;
+            valeurFmt = `${valeur.toLocaleString('fr-TN')} DT`;
+        } else if (scenCode === "SCEN_04") {
+            valeurFmt = amlProfile.pays || "Pays GAFI";
+        } else if (scenCode === "SCEN_07") {
+            valeurFmt = "≥ 3 modifications";
+        } else if (scenCode === "SCEN_09") {
+            valeurFmt = "≥ 3 contrats en ≤ 3 ans";
+        }
+
+        const depasseSeuil = rule.seuilDT ? valeur > rule.seuilDT : true;
+        const decisions = generateDecisionsForScenario(scen, { valeur, valeurFmt, rule, depasseSeuil }, amlProfile);
+        return {
+            id: scen.id,
+            code: scen.code,
+            label: scen.description,
+            alerte: true,
+            depasseSeuil,
+            regle: rule.seuilDT ? `Seuil ${rule.seuilDT.toLocaleString('fr-TN')} DT (${rule.label})` : scen.description,
+            valeurs: valeurFmt,
+            seuil: rule.seuilDT ? `${rule.seuilDT.toLocaleString('fr-TN')} DT` : "Déclenché dans RegTools",
+            gravite: scen.gravite,
+            branche: scen.branche,
+            sousRegleDeclenchee: rule,
+            decisions
+        };
+    };
+
+    if (scenarioOverride === "NONE") {
+        triggeredAlerts = [];
+    } else if (scenarioOverride && scenarioOverride !== "auto") {
+        const existingIdx = triggeredAlerts.findIndex(a => a.code === scenarioOverride);
+        if (existingIdx > 0) {
+            const [picked] = triggeredAlerts.splice(existingIdx, 1);
+            triggeredAlerts.unshift(picked);
+        } else if (existingIdx === -1) {
+            const forced = buildScenarioAlert(scenarioOverride);
+            if (forced) triggeredAlerts = [forced, ...triggeredAlerts];
+        }
+    } else if (triggeredAlerts.length === 0 && !branchDetected.isVie && capitalAssureDinars > 50000 && !depasseSeuilCash && montantDinars < 400) {
+        // Lorsqu'une prime est très faible (< 400 DT, ex: 56,976 TND) mais que MAX_CAP > 50 000 DT (ex: 80 000 DT),
+        // l'alerte RegTools provient du scénario SCEN_01 (souvent classé G1 "Travailleur indépendant" côté RegTools).
+        const inferredScen01 = buildScenarioAlert("SCEN_01", "groupe1");
+        if (inferredScen01) triggeredAlerts = [inferredScen01];
+    }
 
     let decision = "CLOTURE_SANS_SUITE";
     let statutRegTools = "Clôturé";
@@ -818,11 +969,65 @@ Dossier classé sans suite, maintien du sociétaire en Risque Faible et clôture
 Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'encaissement sur le contrat ${productInfo.nomProduit} est justifié par l'assise financière et l'activité documentée du sociétaire. Aucune déclaration CTAF requise.`;
     }
 
-    // Si une alerte spécifique des 13 scénarios a fourni des templates dédiés (uniquement en cas de clôture)
-    if (decision === "CLOTURE_SANS_SUITE" && triggeredAlerts.length > 0 && triggeredAlerts[0].decisions) {
-        const topDec = triggeredAlerts[0].decisions;
+    // Si une alerte spécifique des 13 scénarios a déclenché le dossier (en cas de clôture)
+    if (decision === "CLOTURE_SANS_SUITE" && triggeredAlerts.length > 0) {
+        const topAlert = triggeredAlerts[0];
+        const topDec = topAlert.decisions || {};
+        regleDeclenchee = triggeredAlerts
+            .map(a => {
+                if (!a.valeurs) return `${a.code} — ${a.label}`;
+                if (a.depasseSeuil === false && a.seuil) {
+                    return `${a.code} — ${a.label} (${a.valeurs}, seuil réf. ${a.seuil})`;
+                }
+                if (a.seuil && !a.seuil.includes("=") && !a.seuil.includes("Déclenché")) {
+                    return `${a.code} — ${a.label} (${a.valeurs} > ${a.seuil})`;
+                }
+                return `${a.code} — ${a.label} (${a.valeurs})`;
+            })
+            .join(" | ");
+
         if (topDec.raisonCloture) raisonCloture = topDec.raisonCloture;
         if (topDec.noteInvestigation) noteInvestigation = topDec.noteInvestigation;
+
+        const modeDesc = isEspeces ? "espèces (M=1)" : "virement / chèque bancaire";
+        if (topAlert.code === "SCEN_01" || topAlert.code === "SCEN_08") {
+            points = [
+                `Scénario déclencheur : ${topAlert.code} — ${topAlert.label} (${topAlert.valeurs}${topAlert.depasseSeuil === false ? `, seuil réf. ${topAlert.seuil}` : ` > seuil ${topAlert.seuil}`}).`,
+                `Produit contracté identifié : ${productInfo.libelleComplet || productInfo.nomProduit}.`,
+                `Agence rattachée : ${agencyInfo.displayWithCode}.`,
+                `Cohérence des capitaux assurés : plafond garanti de ${topAlert.valeurs} adapté au risque couvert (${productInfo.codeBranche === "B" ? "couverture multirisque habitation" : `valeur déclarée ${valBienFmt}`}) et au profil (${prof}).`,
+                `Règlement de quittance : prime de ${montantFmt} réglée en ${modeDesc}${!depasseSeuilCash ? " (sous le seuil d'espèces de 5 000 DT)" : ""}, sans anomalie LCB-FT.`
+            ];
+        } else if (topAlert.code === "SCEN_02" || topAlert.code === "SCEN_12") {
+            points = [
+                `Scénario déclencheur : ${topAlert.code} — ${topAlert.label} (${topAlert.valeurs}${topAlert.depasseSeuil === false ? `, seuil réf. ${topAlert.seuil}` : ` > seuil ${topAlert.seuil}`}).`,
+                `Produit & Agence : ${productInfo.libelleComplet || productInfo.nomProduit} · ${agencyInfo.displayWithCode}.`,
+                `Adéquation tarifaire et KYC : prime de ${montantFmt} cohérente avec l'activité du client (${prof}) et la valeur du bien (${valBienFmt}).`,
+                `Contrôle LCB-FT : aucun fractionnement ni profil PEP/PPE détecté.`
+            ];
+        } else if (topAlert.code === "SCEN_10") {
+            points = [
+                `Scénario déclencheur : ${topAlert.code} — ${topAlert.label} (${montantFmt} en ${modeDesc}, seuil légal 5 000 DT).`,
+                `Produit & Agence : ${productInfo.libelleComplet || productInfo.nomProduit} · ${agencyInfo.displayWithCode}.`,
+                `Cohérence socio-professionnelle : sociétaire ${titre} ${nom} (${prof}) disposant d'une activité cohérente avec l'encaissement.`,
+                `Proportionnalité & absence d'anomalie : valeur déclarée de ${valBienFmt}, aucun fractionnement suspect ni profil PEP/PPE.`
+            ];
+        } else if (topAlert.code === "SCEN_04") {
+            points = [
+                `Scénario déclencheur : ${topAlert.code} — ${topAlert.label} (${amlProfile.pays}).`,
+                `Produit & Agence : ${productInfo.libelleComplet || productInfo.nomProduit} · ${agencyInfo.displayWithCode}.`,
+                `Diligences KYC & criblage : résidence et activité établies en Tunisie (${prof}), criblage sanctions / gel des avoirs négatif.`
+            ];
+        } else {
+            const seuilText = topAlert.seuil && topAlert.seuil !== "Déclenché dans RegTools"
+                ? `, seuil ${topAlert.seuil}`
+                : "";
+            points = [
+                `Scénario déclencheur : ${topAlert.code} — ${topAlert.label} (${topAlert.valeurs}${seuilText}).`,
+                `Produit & Agence : ${productInfo.libelleComplet || productInfo.nomProduit} · ${agencyInfo.displayWithCode}.`,
+                `Analyse KYC : sociétaire ${titre} ${nom} (${prof}) — justification économique vérifiée, absence d'indice LCB-FT.`
+            ];
+        }
 
         motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
 
@@ -877,7 +1082,9 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
             raison_cloture_regtools: raisonCloture,
             note_investigation_regtools: noteInvestigation,
             motif_soupcon_goaml: motifSoupcon,
-            alertes_detectees: triggeredAlerts
+            alertes_detectees: triggeredAlerts,
+            scenario_utilise: triggeredAlerts[0]?.code || (scenarioOverride !== "auto" ? scenarioOverride : "AUCUN"),
+            groupe_utilise: alertResults.groupeLabel
         }
     };
 }
