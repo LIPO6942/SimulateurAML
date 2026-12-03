@@ -1,14 +1,15 @@
 // ─── MOTEUR DE DÉTECTION & DÉCISION LCB-FT — 13 SCÉNARIOS RÉGLEMENTAIRES ────────
 import { AML_SCENARIOS, PROFESSIONS_GROUPS, PAYS_RISQUE_ELEVE } from './scenariosConfig.js';
+import { AGENCES_MAPPING, resolveAgencyInfo } from './agencesMapping.js';
 
-export { AML_SCENARIOS, PROFESSIONS_GROUPS, PAYS_RISQUE_ELEVE };
+export { AML_SCENARIOS, PROFESSIONS_GROUPS, PAYS_RISQUE_ELEVE, AGENCES_MAPPING, resolveAgencyInfo };
 
 /**
  * Détermine le groupe d'activité socio-professionnel (g1, g2, g3, g4)
  */
 export function getGroupe(activite = "") {
   const a = (activite || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  
+
   if (PROFESSIONS_GROUPS.groupe3.roles.some(r => a.includes(r.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")))) {
     return "retraite"; // g3
   }
@@ -115,6 +116,48 @@ export function calculateRiskScore(indicators) {
 }
 
 /**
+ * Formate une profession brute (ex: "CHAUFFEUR DE TAXI", "MEDECIN (CABINET)") en libellé naturel humain
+ */
+export function formatProfessionHuman(profession = "") {
+  const p = String(profession || "").trim();
+  if (!p) return "salarié";
+  const upperNorm = p.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (upperNorm.includes("MEDECIN")) return "médecin";
+  if (upperNorm.includes("ETUDIANT")) return "étudiant";
+  if (upperNorm.includes("RETRAIT")) return "retraité";
+  if (upperNorm.includes("SALARI")) return "salarié";
+  if (upperNorm.includes("COMMERCANT")) return "commerçant";
+  if (upperNorm.includes("LIBERAL")) return "profession libérale";
+  const cleaned = p.replace(/\s*\(CABINET\)\s*/i, "").trim();
+  if (["PDG", "DG", "PM", "ONG"].includes(cleaned.toUpperCase())) return cleaned.toUpperCase();
+  return cleaned.toLowerCase();
+}
+
+/**
+ * Retourne un nom court et naturel de produit pour les textes rédigés (ex: "contrat habitation", "contrat auto")
+ */
+export function shortProductLabel(productInfo = {}) {
+  const code = (productInfo.codeBranche || "").toUpperCase();
+  const nom = (productInfo.nomProduit || "").toUpperCase();
+  switch (code) {
+    case "A": return "contrat auto";
+    case "B": return "contrat habitation";
+    case "I": return "contrat incendie";
+    case "M": return "contrat multirisques pro";
+    case "C": return nom.includes("SAFER") ? "contrat voyage SAFER" : "contrat accident";
+    case "N": return "contrat agricole";
+    case "G": return "contrat santé";
+    case "E": return "contrat épargne";
+    case "P": return "contrat prévoyance";
+    case "Q": return "contrat risques techniques";
+    case "R": return "contrat RC";
+    case "T": return "contrat transport";
+    case "V": return "contrat emprunteur";
+    default: return "contrat";
+  }
+}
+
+/**
  * Générateur automatisé des 3 livrables de décision pour un scénario donné :
  * 1) Raison de clôture (champ rouge obligatoire "Raison *")
  * 2) Note d'investigation
@@ -126,15 +169,24 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
   const profession = client.activite || client.LIB_PROF || "Salarié";
   const risque = client.niveauRisque || "RM/RF";
   const police = client.police || client.N_POLICE || "En cours";
-  const agence = client.agence || client.AGENCE || "Principale";
+  const rawAgence = client.agence || client.AGENCE || client.CODE_AGENCE || client.C_AGENCE || "";
+  const agencyInfo = resolveAgencyInfo(rawAgence);
+  const agence = agencyInfo.found
+    ? `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`
+    : (rawAgence ? `Agence ${rawAgence}` : "Agence Principale");
 
   const data = {
     nom,
     profession,
+    profNaturelle: formatProfessionHuman(profession),
     risque,
     police,
     agence,
+    agenceShort: agencyInfo.found ? agencyInfo.labelAvecDelegation : agence,
+    agenceInfo: agencyInfo,
     produit: productInfo.nomProduit,
+    produitCourt: shortProductLabel(productInfo),
+    codeBranche: productInfo.codeBranche,
     codeProduit: productInfo.codeProduit,
     libelleProduit: productInfo.libelleComplet,
     branche: productInfo.nomBranche,
@@ -145,15 +197,15 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
     matchRule: matchInfo.rule
   };
 
-  // 1. Raison de clôture (RegTools) - concise et mentionnant le produit contracté
+  // 1. Raison de clôture (RegTools) - brève et rédigée comme une analyse humaine
   const raisonCloture = scenario.motifClotureTemplate
     ? scenario.motifClotureTemplate(data, matchInfo.rule || {})
-    : `Contrat ${data.produit} : dossier vérifié pour ${scenario.description}. Profil sociétaire (${profession}) et justification documentaire conformes sans anomalie LCB-FT. Clôture sans suite.`;
+    : `Dossier vérifié sur le ${data.produitCourt} (${data.profNaturelle}), aucun élément suspect relevé.`;
 
-  // 2. Note d'investigation (RegTools) - détaillée avec produit contracté
+  // 2. Note d'investigation (RegTools) - détaillée avec produit contracté et agence mappée
   const noteInvestigation = scenario.noteInvestigationTemplate
     ? scenario.noteInvestigationTemplate(data, matchInfo.rule || {})
-    : `1. OBJET DU CONTRÔLE & PRODUIT : Alerte sur le contrat ${data.libelleProduit || data.produit} (Police n°${police}, Agence ${agence}) au titre du scénario ${scenario.description}.\n2. ANALYSE KYC : ${nom} (${profession}), risque ${risque}.\n3. DILIGENCES : Contrôle documentaire et conformité des garanties souscrites au titre du produit ${data.produit}.`;
+    : `1. OBJET DU CONTRÔLE & PRODUIT : Alerte sur le contrat ${data.libelleProduit || data.produit} (Police n°${police}, ${agence}) au titre du scénario ${scenario.description}.\n2. ANALYSE KYC : ${nom} (${profession}), risque ${risque}.\n3. DILIGENCES : Contrôle documentaire et conformité des garanties souscrites au titre du produit ${data.produit}.`;
 
   // 3. Déclaration de soupçon (CTAF / goAML)
   // S'il n'y a pas lieu de déclarer (clôture ou faux positif), afficher explicitement la mention requise
@@ -163,7 +215,7 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
     ? `DÉCLARATION DE SOUPÇON (Réf: CTAF - Loi n°2015-26 & Règlement CGA n°2019-02)
 
 1. EXPOSÉ FACTUEL :
-Le sociétaire ${nom}, exerçant la profession de ${profession} (profil de risque: ${risque}), a initié une opération sur le contrat ${data.libelleProduit || data.produit} n°${police} (Agence ${agence}) déclenchant le scénario réglementaire "${scenario.description}".
+Le sociétaire ${nom}, exerçant la profession de ${profession} (profil de risque: ${risque}), a initié une opération sur le contrat ${data.libelleProduit || data.produit} n°${police} (${agence}) déclenchant le scénario réglementaire "${scenario.description}".
 Montant / Donnée constatée : ${data.valeurFmt}.
 
 2. ANALYSE DU SOUPÇON & INCOHÉRENCES KYC :
@@ -470,7 +522,7 @@ export function detectBranchAndSystem(profile = {}) {
   }
 
   if (["205", "206", "207", "208", "209", "210", "211", "212", "213"].includes(nCie) ||
-      libCie.includes("ACCIDENT") || libCie.includes("SAFER") || libCie.includes("PRIV_TRAJ") || libCie.includes("INDIV_ACC") || libCie.includes("PRIV_PROF") || libCie.includes("VI_SCO")) {
+    libCie.includes("ACCIDENT") || libCie.includes("SAFER") || libCie.includes("PRIV_TRAJ") || libCie.includes("INDIV_ACC") || libCie.includes("PRIV_PROF") || libCie.includes("VI_SCO")) {
     const m = BRANCHES_MAPPING.C;
     return { code: "C", nom: m.nom, branche: "Non-Vie", source_system: "Auto/Irds", isVie: false, isHabitation: false, isNonVieIrds: true };
   }
@@ -656,7 +708,7 @@ export function checkAlert(profile = {}) {
     const rule = scen.sousRegles.find(r => r.groupe === groupeKey && r.risqueEleve === isRisqueEleve) || scen.sousRegles[2];
     const isAlert = isTrigger && (capNonVie > rule.seuilDT || capNonVie > rule.seuilMillimes);
     const decisions = isAlert ? generateDecisionsForScenario(scen, { valeur: capNonVie, valeurFmt: `${capNonVie.toLocaleString('fr-TN')} DT`, rule }, profile) : null;
-    
+
     indicators.push({
       id: scen.id,
       code: scen.code,
@@ -728,7 +780,7 @@ export function checkAlert(profile = {}) {
   {
     const scen = AML_SCENARIOS[3];
     const pays = profile.pays || "";
-    const isGafi = !!profile.paysGafi || 
+    const isGafi = !!profile.paysGafi ||
       (profile.riskFactors && String(profile.riskFactors).includes("67a3758d951558001cf2e82c")) ||
       PAYS_RISQUE_ELEVE.some(p => pays.toLowerCase().includes(p.toLowerCase()));
     const decisions = isGafi ? generateDecisionsForScenario(scen, { pays, valeurFmt: pays || "Pays GAFI" }, profile) : null;

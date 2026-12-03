@@ -10,6 +10,7 @@ import {
   EXEMPLE_DOCTEUR,
   EXEMPLE_TAXI
 } from './groqService.js';
+import { resolveAgencyInfo } from './agencesMapping.js';
 
 export default function TransactionCaptureAnalyzer() {
   const [inputMode, setInputMode] = useState("text"); // "text" ou "image"
@@ -330,6 +331,8 @@ export default function TransactionCaptureAnalyzer() {
   const analyse = result?.analyse || {};
   const isCloture = analyse.decision === "CLOTURE_SANS_SUITE";
   const fieldCount = Object.keys(extractedFields).length;
+  const rawAgence = extractedFields.AGENCE ?? extractedFields.CODE_AGENCE ?? extractedFields.C_AGENCE ?? extractedFields.agence;
+  const agencyInfo = resolveAgencyInfo(rawAgence);
 
   return (
     <div className="analyzer-container anim-up">
@@ -468,7 +471,7 @@ export default function TransactionCaptureAnalyzer() {
                 <span className="preview-chip">💰 Prime: <strong>{result?.analyse?.montant_converti_tnd || (extractedFields.PRIME_ENCAIS ? extractedFields.PRIME_ENCAIS + ' millimes' : "N/A")}</strong></span>
                 <span className="preview-chip">💳 Mode: <strong>{String(extractedFields.M) === "1" ? "Espèces (M=1)" : "Autre"}</strong></span>
                 <span className="preview-chip">📑 Police: <strong>{extractedFields.N_POLICE || "N/A"}</strong></span>
-                <span className="preview-chip">🏢 Agence: <strong>{extractedFields.AGENCE || "N/A"}</strong></span>
+                <span className="preview-chip">🏢 Agence: <strong>{agencyInfo.displayWithCode}</strong></span>
                 {extractedFields.STATUT_CON && (
                   <span className="preview-chip">⚠️ Statut contrat: <strong>{extractedFields.STATUT_CON}</strong></span>
                 )}
@@ -614,7 +617,8 @@ export default function TransactionCaptureAnalyzer() {
                   Règle : <strong>{analyse.regle_declenchee || "Paiement en espèce"}</strong> · 
                   Montant : <strong>{analyse.montant_converti_tnd || "70.416 TND"}</strong> · 
                   Mode : <strong>{analyse.mode_paiement_libelle || "Espèces (M=1)"}</strong> · 
-                  Risque : <span className={`risk-badge risk-${analyse.niveauRisque?.toLowerCase()}`}>{analyse.niveauRisque || "FAIBLE"}</span>
+                  Agence : <strong>{analyse.agence_libelle || agencyInfo.displayWithCode}</strong> · 
+                  Risque : <span className={`risk-badge risk-${(analyse.niveau_risque || analyse.niveauRisque || "FAIBLE").toLowerCase()}`}>{analyse.niveau_risque || analyse.niveauRisque || "FAIBLE"}</span>
                 </div>
               </div>
             </div>
@@ -652,17 +656,23 @@ export default function TransactionCaptureAnalyzer() {
             <div className="copy-card card highlight-card">
               <div className="copy-card-header">
                 <div>
-                  <div className="target-field-tag red-tag">Champ obligatoire RegTools : Raison *</div>
-                  <h3 className="copy-card-title">📝 Raison de clôture</h3>
+                  <div className="target-field-tag red-tag">
+                    {isCloture ? "Champ obligatoire RegTools : Raison *" : "Action RegTools : Motif d'investigation"}
+                  </div>
+                  <h3 className="copy-card-title">
+                    {isCloture ? "📝 Raison de clôture" : "⚠️ Motif d'investigation"}
+                  </h3>
                   <p className="copy-card-desc">
-                    À coller directement dans le champ en rouge <em>« La raison est obligatoire »</em>
+                    {isCloture
+                      ? <>À coller directement dans le champ en rouge <em>« La raison est obligatoire »</em></>
+                      : <>Dossier maintenu en investigation — motif de demande de justificatif</>}
                   </p>
                 </div>
                 <button
                   className={`copy-action-btn ${copiedField === 'raison' ? 'copied' : ''}`}
                   onClick={() => copyToClipboard(analyse.raison_cloture_regtools, 'raison')}
                 >
-                  {copiedField === 'raison' ? '✓ Raison copiée !' : '📋 Copier la Raison'}
+                  {copiedField === 'raison' ? '✓ Copié !' : (isCloture ? '📋 Copier la Raison' : '📋 Copier le Motif')}
                 </button>
               </div>
               <div className="copy-text-box">

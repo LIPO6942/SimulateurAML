@@ -64,10 +64,12 @@ export const AML_SCENARIOS = [
       { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 500000000, seuilDT: 500000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Normal/Modéré" },
       { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 200000000, seuilDT: 200000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Élevé" },
     ],
-    motifClotureTemplate: (data, rule) =>
-      `Contrat ${data.produit} : capitaux garantis (${data.valeurFmt}) conformes à la valeur vénale déclarée (${data.valeurBienFmt || 'justifiée sur dossier'}). Profil client (${data.profession}) et solvabilité vérifiés sans anomalie LCB-FT. Clôture sans suite.`,
+    motifClotureTemplate: (data) =>
+      data.codeBranche === "B"
+        ? `Plafond de garanties (${data.valeurFmt}) normal pour un ${data.produitCourt}, en phase avec le profil (${data.profNaturelle}). Dossier classé.`
+        : `Capitaux assurés (${data.valeurFmt}) cohérents avec le bien garanti et l'activité du client (${data.profNaturelle}), rien à signaler.`,
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Examen sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, Agence ${data.agence}).\n2. DÉCLENCHEUR : Somme des capitaux assurés Non-Vie (${data.valeurFmt}) excédant le seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT pour la catégorie ${rule.label}.\n3. ANALYSE KYC : Sociétaire ${data.nom} (${data.profession}), risque ${data.risque}.\n4. POINTS DE CONTRÔLE : Contrôle de la réalité du bien assuré et adéquation des garanties au titre du produit ${data.produit}. Aucune anomalie LCB-FT.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Examen sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Somme des capitaux assurés Non-Vie (${data.valeurFmt}) excédant le seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT pour la catégorie ${rule.label}.\n3. ANALYSE KYC : Sociétaire ${data.nom} (${data.profession}), risque ${data.risque}.\n4. POINTS DE CONTRÔLE : Contrôle de la réalité du bien assuré et adéquation des garanties au titre du produit ${data.produit}. Aucune anomalie LCB-FT.`
   },
   {
     id: 2,
@@ -94,10 +96,10 @@ export const AML_SCENARIOS = [
       { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 6000000, seuilDT: 6000, label: "G4 - Risque Normal/Modéré" },
       { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 3000000, seuilDT: 3000, label: "G4 - Risque Élevé" },
     ],
-    motifClotureTemplate: (data, rule) =>
-      `Contrat ${data.produit} : prime émise (${data.valeurFmt}) conforme au tarif technique des garanties souscrites. Profil client (${data.profession}) et capacité financière vérifiés. Clôture sans suite.`,
+    motifClotureTemplate: (data) =>
+      `Prime de ${data.valeurFmt} conforme au tarif du ${data.produitCourt} et aux revenus du client (${data.profNaturelle}), alerte écartée.`,
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Quittance émise sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, Agence ${data.agence}).\n2. DÉCLENCHEUR : Prime Non-Vie de ${data.valeurFmt} excédant le seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. ANALYSE KYC : Cohérence des revenus déclarés (${data.profession}) avec le paiement de la prime pour le produit ${data.produit}. Mode d'encaissement régulier.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Quittance émise sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Prime Non-Vie de ${data.valeurFmt} excédant le seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. ANALYSE KYC : Cohérence des revenus déclarés (${data.profession}) avec le paiement de la prime pour le produit ${data.produit}. Mode d'encaissement régulier.`
   },
   {
     id: 3,
@@ -125,10 +127,10 @@ export const AML_SCENARIOS = [
       { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 100000000, seuilDT: 100000, label: "G4 - Risque Normal/Modéré" },
       { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 50000000, seuilDT: 50000, label: "G4 - Risque Élevé" },
     ],
-    motifClotureTemplate: (data, rule) =>
-      `Contrat ${data.produit} : rachat de ${data.valeurFmt} avec antériorité d'épargne avérée. Virement bancaire sur compte propre de ${data.nom}. Clôture sans suite.`,
+    motifClotureTemplate: (data) =>
+      `Rachat de ${data.valeurFmt} cohérent avec l'ancienneté du ${data.produitCourt}, fonds virés au souscripteur. RAS.`,
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Rachat sur contrat d'assurance vie ${data.libelleProduit || data.produit} (Police n°${data.police}, Agence ${data.agence}).\n2. DÉCLENCHEUR : Rachat de ${data.valeurFmt} supérieur au seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. ANALYSE KYC : Ancienneté du contrat, motif du rachat, RIB bénéficiaire vérifié et traçabilité des primes de ${data.produit}.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Rachat sur contrat d'assurance vie ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Rachat de ${data.valeurFmt} supérieur au seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. ANALYSE KYC : Ancienneté du contrat, motif du rachat, RIB bénéficiaire vérifié et traçabilité des primes de ${data.produit}.`
   },
   {
     id: 4,
@@ -150,9 +152,9 @@ export const AML_SCENARIOS = [
       { id: 1, label: "Ressortissant ou résident d'un pays sous surveillance renforcée / liste noire du GAFI", seuilDT: 0 }
     ],
     motifClotureTemplate: (data) =>
-      `Contrat ${data.produit} : sociétaire lié à ${data.pays || 'pays sous vigilance'}, avec résidence fiscale et activité économique établies en Tunisie. Criblage sanctions négatif. Clôture sans suite.`,
+      `Résidence et activité établies en Tunisie, criblage sanctions négatif sur le dossier (${data.produitCourt}). Alerte levée.`,
     noteInvestigationTemplate: (data) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Souscription du produit ${data.libelleProduit || data.produit} (Police n°${data.police}, Agence ${data.agence}).\n2. DÉCLENCHEUR : Alerte GAFI / Pays à haut risque (${data.pays}).\n3. DILIGENCES RENFORCÉES : Application article 20 règlement CGA n°2019-02. Ayant droit économique vérifié, absence de statut PEP/PPE, criblage listes sanctions gel des avoirs négatif pour le contrat ${data.produit}.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Souscription du produit ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Alerte GAFI / Pays à haut risque (${data.pays}).\n3. DILIGENCES RENFORCÉES : Application article 20 règlement CGA n°2019-02. Ayant droit économique vérifié, absence de statut PEP/PPE, criblage listes sanctions gel des avoirs négatif pour le contrat ${data.produit}.`
   },
   {
     id: 5,
@@ -174,8 +176,8 @@ export const AML_SCENARIOS = [
       { id: 1, risqueEleve: false, multiplicateur: 2, label: "Ratio capital > 2x Capital précédent (Risque Normal/Modéré)" },
       { id: 2, risqueEleve: true, multiplicateur: 1.25, label: "Ratio capital > 1.25x Capital précédent (Risque Élevé)" }
     ],
-    motifClotureTemplate: (data, rule) =>
-      `Contrat ${data.produit} : augmentation de capitaux (${data.valeurFmt}) motivée par l'évolution patrimoniale de ${data.nom} (${data.profession}). Justificatifs d'épargne conformes. Clôture sans suite.`,
+    motifClotureTemplate: (data) =>
+      `Hausse de capital (${data.valeurFmt}) justifiée par l'épargne de ${data.nom} (${data.profNaturelle}), justificatifs conformes.`,
     noteInvestigationTemplate: (data, rule) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Avenant de capitaux sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Augmentation substantielle de capitaux (ratio > x${rule.multiplicateur}).\n3. CONTRÔLE : Provenance des nouveaux capitaux injectés sur le produit ${data.produit} et absence d'anomalie LCB-FT.`
   },
@@ -199,7 +201,7 @@ export const AML_SCENARIOS = [
       { id: 1, seuilJours: 90, label: "Délai entre date de souscription et date de rachat < 90 jours" }
     ],
     motifClotureTemplate: (data) =>
-      `Contrat ${data.produit} : rachat précoce (${data.delai_jours || '< 90'} jours) motivé par un besoin urgent de liquidité documenté. Remboursement sur compte émetteur d'origine. Clôture sans suite.`,
+      `Rachat à ${data.delai_jours || '< 90'} jours motivé par un besoin ponctuel documenté, reversé sur le compte d'origine.`,
     noteInvestigationTemplate: (data) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Rachat précoce sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Rachat total intervenu ${data.delai_jours || '< 90'} jours après souscription.\n3. INVESTIGATION : Justificatifs du motif de désengagement rapide sur le produit ${data.produit} et traçabilité des versements initiaux.`
   },
@@ -222,8 +224,8 @@ export const AML_SCENARIOS = [
     sousRegles: [
       { id: 1, kpiName: "count_contract_last_modification_dateeqDatedencaissement_gt3", seuilCount: 3, label: "Plus de 3 modifications de bénéficiaire (KPI > 3)" }
     ],
-    motifClotureTemplate: (data) =>
-      `Contrat ${data.produit} : changement de bénéficiaire justifié par mutation familiale documentée (état civil vérifié). Clôture sans suite.`,
+    motifClotureTemplate: () =>
+      `Changements de bénéficiaire justifiés par la situation familiale (pièces d'état civil vérifiées).`,
     noteInvestigationTemplate: (data) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Clause bénéficiaire du contrat ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Changements successifs de bénéficiaire (> 3).\n3. CONTRÔLE : Examen des actes d'état civil justifiant chaque désignation au titre du produit ${data.produit}.`
   },
@@ -247,10 +249,10 @@ export const AML_SCENARIOS = [
       { id: 2, groupe: "groupe2", seuilMillimes: 800000000, seuilDT: 800000, label: "G2 (Salarié/Fonctionnaire) : Capital > 800 000 DT" },
       { id: 3, groupe: "groupe4", seuilMillimes: 1000000000, seuilDT: 1000000, label: "G4 (Chef d'entreprise / Prof libérale) : Capital > 1 000 000 DT" }
     ],
-    motifClotureTemplate: (data, rule) =>
-      `Contrat ${data.produit} : capital garanti (${data.valeurFmt}) en adéquation avec la valeur vénale du bien immobilier (titre de propriété vérifié). Revenus du souscripteur (${data.profession}) cohérents. Clôture sans suite.`,
+    motifClotureTemplate: (data) =>
+      `Capital habitation (${data.valeurFmt}) cohérent avec le bien assuré et la situation du client (${data.profNaturelle}), RAS.`,
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Contrat multirisque habitation ${data.libelleProduit || data.produit} (Police n°${data.police}, Agence ${data.agence}).\n2. DÉCLENCHEUR : Capital garanti (${data.valeurFmt}) supérieur au seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. CONTRÔLE : Titre de propriété et cohérence de l'expertise pour le logement couvert par le produit ${data.produit}.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Contrat multirisque habitation ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Capital garanti (${data.valeurFmt}) supérieur au seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. CONTRÔLE : Titre de propriété et cohérence de l'expertise pour le logement couvert par le produit ${data.produit}.`
   },
   {
     id: 9,
@@ -271,7 +273,7 @@ export const AML_SCENARIOS = [
       { id: 1, seuilDureeAnnees: 3, seuilContrats: 3, label: "Souscription de multiples contrats de vie (≥ 3 contrats) dans un délai ≤ 3 ans" }
     ],
     motifClotureTemplate: (data) =>
-      `Souscriptions multiples en ${data.produit} justifiées par une stratégie d'épargne segmentée (projets familiaux distincts). Solvabilité globale de ${data.nom} vérifiée. Clôture sans suite.`,
+      `Souscriptions multiples cohérentes avec les projets familiaux et les capacités d'épargne du client (${data.profNaturelle}).`,
     noteInvestigationTemplate: (data) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Polices multiples souscrites en ${data.libelleProduit || data.produit} (≥ 3 contrats sur 3 ans).\n2. DÉCLENCHEUR : Multiplication des souscriptions vie sur court délai.\n3. CONTRÔLE : Cumul des primes et adéquation avec les capacités d'épargne réelles du sociétaire pour ${data.produit}.`
   },
@@ -301,9 +303,9 @@ export const AML_SCENARIOS = [
       }
     ],
     motifClotureTemplate: (data) =>
-      `Contrat ${data.produit} : règlement en espèces (${data.valeurFmt}) cohérent avec l'activité déclarée (${data.profession}) et la valeur du risque. Absence de fractionnement suspect. Clôture sans suite.`,
+      `Paiement en espèces (${data.valeurFmt}) compatible avec l'activité (${data.profNaturelle}) et le ${data.produitCourt}, aucun fractionnement.`,
     noteInvestigationTemplate: (data) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Encaissement au comptant sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, Agence ${data.agence}).\n2. DÉCLENCHEUR : Paiement en liquidités de ${data.valeurFmt} (seuil légal 5 000 DT - Loi 2015-26).\n3. CONTRÔLE : Justification des espèces, cohérence avec la profession ${data.profession} et proportionnalité de la prime pour le produit ${data.produit}.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Encaissement au comptant sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Paiement en liquidités de ${data.valeurFmt} (seuil légal 5 000 DT - Loi 2015-26).\n3. CONTRÔLE : Justification des espèces, cohérence avec la profession ${data.profession} et proportionnalité de la prime pour le produit ${data.produit}.`
   },
   {
     id: 11,
@@ -330,8 +332,8 @@ export const AML_SCENARIOS = [
       { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 500000000, seuilDT: 500000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Normal/Modéré" },
       { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 200000000, seuilDT: 200000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Élevé" },
     ],
-    motifClotureTemplate: (data, rule) =>
-      `Contrat ${data.produit} : capital au terme (${data.valeurFmt}) proportionné aux revenus de ${data.nom} (${data.profession}) et à l'objectif d'épargne/retraite. Clôture sans suite.`,
+    motifClotureTemplate: (data) =>
+      `Capital au terme (${data.valeurFmt}) adapté aux revenus du client (${data.profNaturelle}), dossier conforme.`,
     noteInvestigationTemplate: (data, rule) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Capitalisation / Épargne ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Capital en fin de contrat de ${data.valeurFmt} supérieur au seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. ANALYSE : Solvabilité de l'adhérent et conformité de la clause bénéficiaire sur le contrat ${data.produit}.`
   },
@@ -360,8 +362,8 @@ export const AML_SCENARIOS = [
       { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 6000000, seuilDT: 6000, label: "G4 - Risque Normal/Modéré" },
       { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 3000000, seuilDT: 3000, label: "G4 - Risque Élevé" },
     ],
-    motifClotureTemplate: (data, rule) =>
-      `Contrat ${data.produit} : primes cumulées versées (${data.valeurFmt}) proportionnées aux flux financiers et à l'activité de ${data.nom} (${data.profession}). Clôture sans suite.`,
+    motifClotureTemplate: (data) =>
+      `Cumul des primes (${data.valeurFmt}) en phase avec l'activité du souscripteur (${data.profNaturelle}), rien à signaler.`,
     noteInvestigationTemplate: (data, rule) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Primes versées sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Primes cumulées de ${data.valeurFmt} excédant le seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. CONTRÔLE : Adéquation des versements avec les justificatifs de revenus pour le produit ${data.produit}.`
   },
@@ -394,7 +396,7 @@ export const AML_SCENARIOS = [
       }
     ],
     motifClotureTemplate: (data) =>
-      `Contrat ${data.produit} : avance de ${data.valeurFmt} conforme aux dispositions contractuelles. Besoin de trésorerie ponctuel justifié, sociétaire régulier. Clôture sans suite.`,
+      `Avance (${data.valeurFmt}) conforme au contrat et motivée par un besoin ponctuel, client connu.`,
     noteInvestigationTemplate: (data) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Demande d'avance sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Avance de ${data.valeurFmt} sur contrat vie.\n3. CONTRÔLE : Respect des critères d'avance sur ${data.produit} et régularité des flux antérieurs.`
   }

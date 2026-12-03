@@ -1,4 +1,5 @@
-import { checkAlert, AML_SCENARIOS, getGroupe, detectBranchAndSystem, resolveProductInfo } from './engine.js';
+import { checkAlert, AML_SCENARIOS, getGroupe, detectBranchAndSystem, resolveProductInfo, formatProfessionHuman, shortProductLabel } from './engine.js';
+import { resolveAgencyInfo } from './agencesMapping.js';
 
 // ─── GROQ AI SERVICE — Smart-AML Decision Support ──────────────────────────
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
@@ -169,8 +170,8 @@ Ta mission est d'analyser une capture d'écran d'une transaction ou alerte AML (
 1. Extraire rigoureusement toutes les informations textuelles et valeurs du tableau (CLE / VALEUR).
 2. Identifier le PRODUIT CONTRACTÉ de l'assuré (déduit de N_CIE, C_PRODUIT, C_BR, LIB_CIE, ex: "Habitation Beyti (Formule Essentielle)", "Automobile Mono", etc.).
 3. Déterminer si l'alerte nécessite RÉELLEMENT une investigation ou si elle justifie une clôture sans suite (Levée de doute).
-4. Rédiger la "Raison de clôture" pour le champ obligatoire 'Raison *' de RegTools : OBLIGATOIREMENT COURTE (1 à 2 phrases directes maximum), mentionnant le PRODUIT CONTRACTÉ du sociétaire, et se terminant par 'Clôture sans suite.'
-5. Rédiger la "Note d'investigation" formelle pour RegTools, structurée et mentionnant le PRODUIT CONTRACTÉ.
+4. Rédiger la "Raison de clôture" pour le champ obligatoire 'Raison *' de RegTools : si le dossier nécessite une clôture sans suite, rédige UNE SEULE phrase très brève (10 à 22 mots maximum), directe et naturelle comme un analyste conformité humain qui vient d'examiner le dossier (ex: "Prime réglée sous le seuil légal pour un contrat habitation, cohérente avec l'activité du client — RAS."). Évite les formulations robotiques ou répétitives. Si une investigation est requise, indique brièvement le motif d'alerte et la pièce demandée.
+5. Rédiger la "Note d'investigation" formelle pour RegTools, structurée et mentionnant le PRODUIT CONTRACTÉ et le libellé de l'agence.
 6. Renseigner le champ "motif_soupcon_goaml" : s'il n'y a pas lieu de déclarer (cas de clôture sans suite ou faux positif), afficher STRICTEMENT : "Il n'y a pas lieu de déclarer pour ce cas." accompagné d'une brève confirmation de levée de doute. Si un soupçon réel est caractérisé, rédiger l'argumentaire juridique complet pour la CTAF.
 
 Règles d'évaluation AML pour le secteur assurances :
@@ -219,11 +220,42 @@ Format de réponse JSON STRICT (sans aucun autre texte) :
       "Point 1...",
       "Point 2..."
     ],
-    "raison_cloture_regtools": "Contrat [Produit] : texte court (1-2 phrases) mentionnant le produit contracté. Clôture sans suite.",
+    "raison_cloture_regtools": "Une seule phrase brève et naturelle rédigée comme par un analyste humain (si clôture), sinon motif concis d'investigation.",
     "note_investigation_regtools": "1. OBJET DU CONTRÔLE & PRODUIT : Contrat [Produit]...\n2. ANALYSE KYC...",
     "motif_soupcon_goaml": "Il n'y a pas lieu de déclarer pour ce cas."
   }
 }`;
+
+/**
+ * Enrichit une réponse JSON (Vision / LLM) avec le libellé officiel de l'agence et sa délégation.
+ */
+function enrichAnalysisWithAgency(resultObj, fallbackAgenceCode = "") {
+    if (!resultObj || typeof resultObj !== "object") return resultObj;
+    const champs = resultObj.champs_extraits || {};
+    const rawCode = champs.AGENCE || champs.CODE_AGENCE || champs.C_AGENCE || fallbackAgenceCode;
+    const agencyInfo = resolveAgencyInfo(rawCode);
+
+    if (!resultObj.analyse) resultObj.analyse = {};
+    resultObj.analyse.agence_code = agencyInfo.code;
+    resultObj.analyse.agence_libelle = agencyInfo.displayWithCode;
+    resultObj.analyse.agence_info = agencyInfo;
+
+    if (agencyInfo.found && agencyInfo.code) {
+        const replacement = `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`;
+        const codeRegex = new RegExp(`\\bAgence\\s+${agencyInfo.code}\\b(?!\\s*[—\\-])`, "gi");
+        if (typeof resultObj.analyse.note_investigation_regtools === "string") {
+            resultObj.analyse.note_investigation_regtools =
+                resultObj.analyse.note_investigation_regtools.replace(codeRegex, replacement);
+        }
+        if (Array.isArray(resultObj.analyse.points_analyse)) {
+            resultObj.analyse.points_analyse = resultObj.analyse.points_analyse.map((pt) =>
+                typeof pt === "string" ? pt.replace(codeRegex, replacement) : pt
+            );
+        }
+    }
+
+    return resultObj;
+}
 
 /**
  * Analyse une capture d'image avec le modèle Vision de Groq
@@ -235,8 +267,8 @@ export async function analyzeTransactionImageWithGroq(imageBase64) {
     }
 
     // Assurer le format data URL
-    const imageUrl = imageBase64.startsWith("data:") 
-        ? imageBase64 
+    const imageUrl = imageBase64.startsWith("data:")
+        ? imageBase64
         : `data:image/png;base64,${imageBase64}`;
 
     // Modèle Vision multimodal actif sur Groq (Qwen 3.8 27B multimodal)
@@ -286,7 +318,7 @@ export async function analyzeTransactionImageWithGroq(imageBase64) {
             const data = await response.json();
             const content = data.choices?.[0]?.message?.content;
             if (content) {
-                return parseSafeJson(content);
+                return enrichAnalysisWithAgency(parseSafeJson(content));
             }
         } catch (err) {
             lastError = err;
@@ -306,13 +338,19 @@ export async function evaluateTransactionDataWithGroq(data) {
         return evaluateTransactionLocally(data);
     }
 
+    const rawAgence = data?.AGENCE || data?.CODE_AGENCE || data?.C_AGENCE || data?.agence || "";
+    const agencyInfo = resolveAgencyInfo(rawAgence);
+    const agencyHint = agencyInfo.found
+        ? `\nAgence identifiée : ${agencyInfo.displayWithCode}`
+        : "";
+
     const prompt = `Voici les données extraites d'une transaction d'assurance (quittance / alerte RegTools) :
-${JSON.stringify(data, null, 2)}
+${JSON.stringify(data, null, 2)}${agencyHint}
 
 En te basant sur la réglementation tunisienne (Loi 2015-26, Règlements CGA, Seuil espèces 5 000 DT / 5 000 000 millimes) :
 1. Détermine si une investigation est réellement requise ou si l'alerte peut être clôturée sans suite.
-2. Rédige le texte exact pour le champ "Raison *" de RegTools (2-3 phrases formelles).
-3. Rédige la "Note d'investigation" formelle complète pour RegTools.
+2. Pour "raison_cloture_regtools" : si clôture, rédige UNE SEULE phrase très brève (10 à 22 mots), naturelle et directe comme un analyste humain (pas de texte robotique).
+3. Rédige la "Note d'investigation" formelle complète pour RegTools en mentionnant le nom de l'agence et sa délégation si connus.
 Renvoie STRICTEMENT un JSON correspondant au schéma attendu.`;
 
     try {
@@ -338,7 +376,7 @@ Renvoie STRICTEMENT un JSON correspondant au schéma attendu.`;
             const resData = await response.json();
             const content = resData.choices?.[0]?.message?.content;
             if (content) {
-                return parseSafeJson(content);
+                return enrichAnalysisWithAgency(parseSafeJson(content), rawAgence);
             }
         }
     } catch {
@@ -558,7 +596,15 @@ export function evaluateTransactionLocally(rawFields = {}) {
     const titre = rawFields.LIB_TIT || rawFields.titre || "Mr";
     const prof = rawFields.LIB_PROF || rawFields.profession || rawFields.activite || "CHAUFFEUR DE TAXI";
     const cin = rawFields.CIN || rawFields.cin || "8772861";
-    const agence = rawFields.AGENCE || rawFields.agence || "117";
+    const agence = rawFields.AGENCE || rawFields.CODE_AGENCE || rawFields.C_AGENCE || rawFields.agence || "117";
+    const agencyInfo = resolveAgencyInfo(agence);
+    const agenceNote = agencyInfo.found
+        ? `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`
+        : `Agence ${agence}`;
+    const agenceCourt = agencyInfo.found
+        ? agencyInfo.labelAvecDelegation
+        : `Agence ${agence}`;
+    const profNaturelle = formatProfessionHuman(prof);
     const police = rawFields.N_POLICE || rawFields.police || "100117104";
     const effPol = rawFields.EFF_POL || rawFields.dateEffet || "13/07/2024";
     const finPol = rawFields.FIN_POL || "12/07/2026";
@@ -569,6 +615,7 @@ export function evaluateTransactionLocally(rawFields = {}) {
 
     // Détection automatique du produit contracté et de la branche
     const productInfo = resolveProductInfo(rawFields);
+    const produitCourt = shortProductLabel(productInfo);
     const branchDetected = detectBranchAndSystem(rawFields);
     const sourceSystem = rawFields.source_system || productInfo.source_system || branchDetected.source_system || "Auto/Irds";
 
@@ -634,8 +681,8 @@ export function evaluateTransactionLocally(rawFields = {}) {
     let statutRegTools = "Clôturé";
     let niveauRisque = "FAIBLE";
     let coherence = "Excellente";
-    let regleDeclenchee = triggeredAlerts.length > 0 
-        ? triggeredAlerts.map(a => `${a.code} - ${a.label}`).join(" | ") 
+    let regleDeclenchee = triggeredAlerts.length > 0
+        ? triggeredAlerts.map(a => `${a.code} - ${a.label}`).join(" | ")
         : `Aucune alerte (conforme aux 13 scénarios)`;
     let points = [];
     let raisonCloture = "";
@@ -648,7 +695,7 @@ export function evaluateTransactionLocally(rawFields = {}) {
         statutRegTools = "Investigation";
         niveauRisque = "ELEVE";
         coherence = "Incohérente";
-        regleDeclenchee = depasseSeuilCash 
+        regleDeclenchee = depasseSeuilCash
             ? `Scénario 10: Paiement en espèces > 5 000 DT (${montantFmt})`
             : `Montant atypique pour profil sans revenu connu (${montantFmt})`;
         points = [
@@ -657,9 +704,9 @@ export function evaluateTransactionLocally(rawFields = {}) {
             `Origine des fonds non documentée : suspicion d'interposition de tiers ou de prêt de nom.`,
             `Vérification documentaire requise : demander une attestation de provenance des fonds et pièce KYC actualisée.`
         ];
-        raisonCloture = `Contrat ${productInfo.nomProduit} : règlement de ${montantFmt} atypique pour un sociétaire déclaré sans revenu (${prof}). Origine des fonds à documenter, ouverture d'un dossier d'investigation en agence ${agence}.`;
+        raisonCloture = `Règlement de ${montantFmt} atypique pour un profil ${profNaturelle} — justificatif d'origine des fonds demandé (${agenceCourt}).`;
         noteInvestigation = `1. OBJET DU CONTRÔLE & PRODUIT :
-Alerte sur la quittance n°${quittance} du contrat ${productInfo.libelleComplet} (Police n°${police}, Agence ${agence}) d'un montant de ${montantFmt}. Mode de règlement : ${mode}.
+Alerte sur la quittance n°${quittance} du contrat ${productInfo.libelleComplet} (Police n°${police}, ${agenceNote}) d'un montant de ${montantFmt}. Mode de règlement : ${mode}.
 
 2. ANALYSE DU PROFIL CLIENT & KYC :
 Sociétaire : ${titre} ${nom} (CIN: ${cin}).
@@ -672,7 +719,7 @@ Le profil socio-économique déclaré ne présente pas une surface financière a
 - Risque potentiel d'utilisation du contrat d'assurance à des fins de dissimulation.
 
 4. CONCLUSION & DÉCISION :
-Investigation approfondie requise. Dossier maintenu en cours d'instruction. Demande formelle adressée à l'agence ${agence} pour obtenir le justificatif de provenance des fonds et la copie conforme de la CIN à jour.`;
+Investigation approfondie requise. Dossier maintenu en cours d'instruction. Demande formelle adressée à ${agenceNote} pour obtenir le justificatif de provenance des fonds et la copie conforme de la CIN à jour.`;
 
         motifSoupcon = `DÉCLARATION DE SOUPÇON (Réf: CTAF - Article 20 Loi n°2015-26)
 Sociétaire : ${nom} (${prof})
@@ -688,11 +735,12 @@ Motif : Règlements en espèces importants pour une personne sans ressources ré
         regleDeclenchee = `Règlement sous le seuil d'espèces (${montantFmt} < 5 000 DT)`;
 
         const mentionContrat = statutContrat.includes("suspend") || cStatut === "2"
-            ? `Le statut de contrat suspendu (CSTATUT ${cStatut}) correspond à une régularisation ordinaire de quittance en agence (Agence ${agence}), sans implication LCB-FT.`
-            : `Contrat régulièrement en cours (Police n°${police}).`;
+            ? `Le statut de contrat suspendu (CSTATUT ${cStatut}) correspond à une régularisation ordinaire de quittance à ${agenceNote}, sans implication LCB-FT.`
+            : `Contrat régulièrement en cours (Police n°${police}, ${agenceNote}).`;
 
         points = [
             `Produit contracté identifié : ${productInfo.nomProduit} (${productInfo.nomBranche}).`,
+            `Agence rattachée : ${agencyInfo.displayWithCode}.`,
             `Règlement de ${montantFmt}${montantMillimesStr} strictement INFÉRIEUR au seuil légal d'espèces de 5 000 DT (Loi n°2015-26 & Lignes directrices CGA).`,
             `Cohérence socio-économique : Sociétaire ${titre} ${nom}, exerçant l'activité de ${prof} (C_PROF ${rawFields.C_PROF || '55'}), dont le modèle économique génère couramment des règlements au comptant.`,
             `Proportionnalité de la prime : montant modique de ${montantFmt} pour une valeur déclarée de ${valBienFmt}.`,
@@ -700,11 +748,13 @@ Motif : Règlements en espèces importants pour une personne sans ressources ré
             `Absence totale d'anomalie AML : aucun fractionnement, absence de profil PEP/PPE, levée de doute complète.`
         ];
 
-        // Raison de clôture concise et mentionnant le produit contracté
-        raisonCloture = `Contrat ${productInfo.nomProduit} (Police n°${police}) : encaissement de ${montantFmt} conforme et sous le seuil d'espèces (Loi 2015-26). Profil client (${prof}) et activité vérifiés sans anomalie LCB-FT. Clôture sans suite.`;
+        // Raison de clôture brève et naturelle (analyse humaine)
+        raisonCloture = (statutContrat.includes("suspend") || cStatut === "2")
+            ? `Régularisation de prime (${montantFmt}, sous seuil espèces) sur ${produitCourt} pour un ${profNaturelle} — RAS.`
+            : `Prime de ${montantFmt} sous le seuil légal sur ${produitCourt}, cohérente avec l'activité du client (${profNaturelle}).`;
 
         noteInvestigation = `1. OBJET DU CONTRÔLE & PRODUIT :
-Examen du contrôle RegTools sur la quittance n°${quittance} relative au contrat ${productInfo.libelleComplet} (Police n°${police}, Agence ${agence}), pour un encaissement au comptant de ${montantFmt}${montantMillimesStr} le ${effQuit}.
+Examen du contrôle RegTools sur la quittance n°${quittance} relative au contrat ${productInfo.libelleComplet} (Police n°${police}, ${agenceNote}), pour un encaissement au comptant de ${montantFmt}${montantMillimesStr} le ${effQuit}.
 
 2. ANALYSE KYC & PROFIL SOCIO-PROFESSIONNEL :
 - Sociétaire : ${titre} ${nom} (CIN: ${cin}${rawFields.V_CIN ? ', ' + rawFields.V_CIN : ''}, né le ${rawFields.DT_NAISS || 'N/A'}).
@@ -734,17 +784,18 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
         regleDeclenchee = `Scénario 10: Paiement en espèces supérieur à 5 000 DT (M=1, ${montantFmt})`;
         points = [
             `Produit contracté identifié : ${productInfo.nomProduit} (${productInfo.nomBranche}).`,
+            `Agence rattachée : ${agencyInfo.displayWithCode}.`,
             `Règle déclenchée : Paiement en espèces de ${montantFmt} dépassant le seuil de 5 000 DT (M = 1).`,
             `Cohérence socio-professionnelle : Sociétaire ${titre} ${nom}, exerçant la profession de ${prof}, générant une surface financière en parfaite adéquation avec la prime.`,
             `Proportionnalité de la prime : ${montantFmt} pour une valeur déclarée de ${valBienFmt} (ratio de ~${ratio.toFixed(1)}%, conforme aux barèmes du secteur).`,
             `Stabilité contractuelle : Relation d'affaires pérenne (Police n°${police} active depuis le ${effPol}).`,
             `Absence d'anomalie LCB-FT : Pas de fractionnement, absence de profil PEP/PPE, sociétaire sans antécédent défavorable.`
         ];
-        // Raison de clôture concise et mentionnant le produit contracté
-        raisonCloture = `Contrat ${productInfo.nomProduit} (Police n°${police}) : dépassement d'espèces (${montantFmt}) justifié par l'assise financière du sociétaire (${prof}) et la valeur du risque (${valBienFmt}). Risque faible, clôture sans suite.`;
-        
+        // Raison de clôture brève et naturelle (analyse humaine)
+        raisonCloture = `Règlement de ${montantFmt} sur ${produitCourt} cohérent avec la profession (${profNaturelle}) et la valeur du bien (${valBienFmt}), pas de fractionnement.`;
+
         noteInvestigation = `1. OBJET DU CONTRÔLE & PRODUIT :
-Examen de l'alerte "Paiement en espèce" déclenchée sur la quittance n°${quittance} relative au contrat ${productInfo.libelleComplet} (Police n°${police}, Agence ${agence}), pour un encaissement au comptant de ${montantFmt} le ${effQuit}.
+Examen de l'alerte "Paiement en espèce" déclenchée sur la quittance n°${quittance} relative au contrat ${productInfo.libelleComplet} (Police n°${police}, ${agenceNote}), pour un encaissement au comptant de ${montantFmt} le ${effQuit}.
 
 2. ANALYSE KYC ET PROFIL SOCIO-ÉCONOMIQUE :
 - Sociétaire : ${titre} ${nom} (CIN: ${cin}${rawFields.V_CIN ? ', ' + rawFields.V_CIN : ''}).
@@ -767,20 +818,15 @@ Dossier classé sans suite, maintien du sociétaire en Risque Faible et clôture
 Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'encaissement sur le contrat ${productInfo.nomProduit} est justifié par l'assise financière et l'activité documentée du sociétaire. Aucune déclaration CTAF requise.`;
     }
 
-    // Si une alerte spécifique des 13 scénarios a fourni des templates dédiés
-    if (triggeredAlerts.length > 0 && triggeredAlerts[0].decisions) {
+    // Si une alerte spécifique des 13 scénarios a fourni des templates dédiés (uniquement en cas de clôture)
+    if (decision === "CLOTURE_SANS_SUITE" && triggeredAlerts.length > 0 && triggeredAlerts[0].decisions) {
         const topDec = triggeredAlerts[0].decisions;
         if (topDec.raisonCloture) raisonCloture = topDec.raisonCloture;
         if (topDec.noteInvestigation) noteInvestigation = topDec.noteInvestigation;
-        
-        // S'il n'y a pas lieu de déclarer (clôture recommandée ou faux positif), afficher explicitement qu'il n'y a pas lieu de déclarer
-        if (decision === "CLOTURE_SANS_SUITE" || !topDec.doitDeclarer) {
-            motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
+
+        motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
 
 Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté (${productInfo.nomProduit}) présente une justification économique avérée et ne relève d'aucune obligation de déclaration de soupçon au titre de l'article 20 de la Loi n°2015-26.`;
-        } else if (topDec.motifSoupcon) {
-            motifSoupcon = topDec.motifSoupcon;
-        }
     } else if (decision === "CLOTURE_SANS_SUITE") {
         motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
 
@@ -817,6 +863,9 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
             decision,
             statut_recommande_regtools: statutRegTools,
             niveau_risque: niveauRisque,
+            agence_code: agencyInfo.code,
+            agence_libelle: agencyInfo.displayWithCode,
+            agence_info: agencyInfo,
             produit_contracte: productInfo.nomProduit,
             produit_info: productInfo,
             doit_declarer_ctaf: decision === "DECLARATION_SOUPCON",
