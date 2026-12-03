@@ -8,11 +8,12 @@ import {
   parseTableText,
   formatFieldsToText,
   EXEMPLE_DOCTEUR,
-  EXEMPLE_TAXI
+  EXEMPLE_TAXI,
+  getFieldCI,
+  parseMontantTnd
 } from './groqService.js';
 import { resolveAgencyInfo } from './agencesMapping.js';
 import { AML_SCENARIOS } from './engine.js';
-import { parseMontantTnd } from './groqService.js';
 
 export default function TransactionCaptureAnalyzer() {
   const [inputMode, setInputMode] = useState("text"); // "text" ou "image"
@@ -30,6 +31,7 @@ export default function TransactionCaptureAnalyzer() {
   const [scenarioOverride, setScenarioOverride] = useState("auto");
   const [groupeOverride, setGroupeOverride] = useState("auto");
   const [risqueOverride, setRisqueOverride] = useState("auto");
+  const [montantRegToolsOverride, setMontantRegToolsOverride] = useState("");
   const [result, setResult] = useState(null);
   const [copiedField, setCopiedField] = useState(null);
   const dropZoneRef = useRef(null);
@@ -46,15 +48,18 @@ export default function TransactionCaptureAnalyzer() {
     const nextScen = fields?.SCENARIO_REGTOOLS || "auto";
     const nextGrp = fields?.STATUT_PRO_REGTOOLS || "auto";
     const nextRisk = fields?.RISK_REGTOOLS || "auto";
+    const nextMontant = fields?.MONTANT_REGTOOLS || "";
     setScenarioOverride(nextScen);
     setGroupeOverride(nextGrp);
     setRisqueOverride(nextRisk);
+    setMontantRegToolsOverride(nextMontant);
     setExtractedFields(fields);
     setPastedText(formatFieldsToText(fields));
     const evalRes = evaluateTransactionLocally(fields, {
       scenarioOverride: nextScen,
       groupeOverride: nextGrp,
-      risqueOverride: nextRisk
+      risqueOverride: nextRisk,
+      montantRegToolsOverride: nextMontant
     });
     setResult(evalRes);
     if (noticeMsg) {
@@ -260,29 +265,34 @@ export default function TransactionCaptureAnalyzer() {
       const nextScen = parsed.SCENARIO_REGTOOLS || scenarioOverride;
       const nextGrp = parsed.STATUT_PRO_REGTOOLS || groupeOverride;
       const nextRisk = parsed.RISK_REGTOOLS || risqueOverride;
+      const nextMontant = parsed.MONTANT_REGTOOLS || montantRegToolsOverride;
       if (parsed.SCENARIO_REGTOOLS) setScenarioOverride(parsed.SCENARIO_REGTOOLS);
       if (parsed.STATUT_PRO_REGTOOLS) setGroupeOverride(parsed.STATUT_PRO_REGTOOLS);
       if (parsed.RISK_REGTOOLS) setRisqueOverride(parsed.RISK_REGTOOLS);
+      if (parsed.MONTANT_REGTOOLS) setMontantRegToolsOverride(parsed.MONTANT_REGTOOLS);
       setExtractedFields(parsed);
       const evalRes = evaluateTransactionLocally(parsed, {
         scenarioOverride: nextScen,
         groupeOverride: nextGrp,
-        risqueOverride: nextRisk
+        risqueOverride: nextRisk,
+        montantRegToolsOverride: nextMontant
       });
       setResult(evalRes);
     }
   };
 
-  // Mise à jour immédiate lorsqu'on précise le scénario / statut / risque RegTools
+  // Mise à jour immédiate lorsqu'on précise le scénario / statut / risque / cumul RegTools
   const handleContextOverrideChange = (type, value) => {
     const nextOpts = {
       scenarioOverride: type === 'scenario' ? value : scenarioOverride,
       groupeOverride: type === 'groupe' ? value : groupeOverride,
-      risqueOverride: type === 'risque' ? value : risqueOverride
+      risqueOverride: type === 'risque' ? value : risqueOverride,
+      montantRegToolsOverride: type === 'montant' ? value : montantRegToolsOverride
     };
     if (type === 'scenario') setScenarioOverride(value);
     if (type === 'groupe') setGroupeOverride(value);
     if (type === 'risque') setRisqueOverride(value);
+    if (type === 'montant') setMontantRegToolsOverride(value);
     if (extractedFields && Object.keys(extractedFields).length > 0) {
       setResult(evaluateTransactionLocally(extractedFields, nextOpts));
     }
@@ -309,6 +319,10 @@ export default function TransactionCaptureAnalyzer() {
   const handleClearText = () => {
     setPastedText("");
     setExtractedFields({});
+    setScenarioOverride("auto");
+    setGroupeOverride("auto");
+    setRisqueOverride("auto");
+    setMontantRegToolsOverride("");
     setResult(null);
     if (textAreaRef.current) textAreaRef.current.focus();
   };
@@ -340,15 +354,18 @@ export default function TransactionCaptureAnalyzer() {
         const imgScen = nextFields.SCENARIO_REGTOOLS || scenarioOverride;
         const imgGrp = nextFields.STATUT_PRO_REGTOOLS || groupeOverride;
         const imgRisk = nextFields.RISK_REGTOOLS || risqueOverride;
+        const imgMontant = nextFields.MONTANT_REGTOOLS || montantRegToolsOverride;
         if (nextFields.SCENARIO_REGTOOLS && scenarioOverride === "auto") setScenarioOverride(nextFields.SCENARIO_REGTOOLS);
         if (nextFields.STATUT_PRO_REGTOOLS && groupeOverride === "auto") setGroupeOverride(nextFields.STATUT_PRO_REGTOOLS);
         if (nextFields.RISK_REGTOOLS && risqueOverride === "auto") setRisqueOverride(nextFields.RISK_REGTOOLS);
+        if (nextFields.MONTANT_REGTOOLS && !montantRegToolsOverride) setMontantRegToolsOverride(nextFields.MONTANT_REGTOOLS);
 
-        if (scenarioOverride !== "auto" || groupeOverride !== "auto" || risqueOverride !== "auto") {
+        if (scenarioOverride !== "auto" || groupeOverride !== "auto" || risqueOverride !== "auto" || montantRegToolsOverride) {
           setResult(evaluateTransactionLocally(nextFields, {
             scenarioOverride: imgScen,
             groupeOverride: imgGrp,
-            risqueOverride: imgRisk
+            risqueOverride: imgRisk,
+            montantRegToolsOverride: imgMontant
           }));
         } else {
           setResult(aiResult);
@@ -358,7 +375,8 @@ export default function TransactionCaptureAnalyzer() {
         const aiResult = await evaluateTransactionDataWithGroq(extractedFields, {
           scenarioOverride,
           groupeOverride,
-          risqueOverride
+          risqueOverride,
+          montantRegToolsOverride
         });
         setResult(aiResult);
       }
@@ -368,7 +386,8 @@ export default function TransactionCaptureAnalyzer() {
       const localResult = evaluateTransactionLocally(extractedFields, {
         scenarioOverride,
         groupeOverride,
-        risqueOverride
+        risqueOverride,
+        montantRegToolsOverride
       });
       setResult(localResult);
     } finally {
@@ -383,7 +402,8 @@ export default function TransactionCaptureAnalyzer() {
     const localResult = evaluateTransactionLocally(extractedFields, {
       scenarioOverride,
       groupeOverride,
-      risqueOverride
+      risqueOverride,
+      montantRegToolsOverride
     });
     setResult(localResult);
   };
@@ -409,8 +429,18 @@ export default function TransactionCaptureAnalyzer() {
   const analyse = result?.analyse || {};
   const isCloture = analyse.decision === "CLOTURE_SANS_SUITE";
   const fieldCount = Object.keys(extractedFields).length;
-  const rawAgence = extractedFields.AGENCE ?? extractedFields.CODE_AGENCE ?? extractedFields.C_AGENCE ?? extractedFields.agence;
+  const rawAgence = getFieldCI(extractedFields, "AGENCE", "CODE_AGENCE", "C_AGENCE");
   const agencyInfo = resolveAgencyInfo(rawAgence);
+  const rawMaxCapField = getFieldCI(extractedFields, "MAX_CAP", "max_cap");
+  const rawValVenteField = getFieldCI(extractedFields, "VAL_VENTE", "val_vente");
+  const rawCapChipVal = (rawMaxCapField && String(rawMaxCapField).trim() !== "0") ? rawMaxCapField : rawValVenteField;
+  const rawCapChipLabel = (rawMaxCapField && String(rawMaxCapField).trim() !== "0") ? "max_cap" : "VAL_VENTE";
+  const rawNomChip = getFieldCI(extractedFields, "NOM_ADH", "nom");
+  const rawProfChip = getFieldCI(extractedFields, "LIB_PROF", "profession", "activite");
+  const rawPrimeChip = getFieldCI(extractedFields, "PRIME_ENCAIS", "prime");
+  const rawMChip = getFieldCI(extractedFields, "M");
+  const rawPoliceChip = getFieldCI(extractedFields, "N_POLICE", "police");
+  const rawStatutChip = getFieldCI(extractedFields, "STATUT_CON");
 
   return (
     <div className="analyzer-container anim-up">
@@ -539,22 +569,29 @@ export default function TransactionCaptureAnalyzer() {
 
               {/* Puces de prévisualisation en temps réel */}
               <div className="quick-preview-chips">
-                <span className="preview-chip">👤 Sociétaire: <strong>{extractedFields.NOM_ADH || "N/A"}</strong></span>
-                <span className="preview-chip">💼 Profession: <strong>{extractedFields.LIB_PROF || "N/A"}</strong></span>
+                <span className="preview-chip">👤 Sociétaire: <strong>{rawNomChip || "N/A"}</strong></span>
+                <span className="preview-chip">💼 Profession: <strong>{rawProfChip || "N/A"}</strong></span>
                 {result?.analyse?.produit_contracte && (
                   <span className="preview-chip" style={{ borderColor: 'var(--accent-color)', background: 'rgba(59, 130, 246, 0.1)' }}>
                     📦 Produit: <strong>{result.analyse.produit_contracte}</strong>
                   </span>
                 )}
-                <span className="preview-chip">💰 Prime: <strong>{result?.analyse?.montant_converti_tnd || (extractedFields.PRIME_ENCAIS ? extractedFields.PRIME_ENCAIS + ' millimes' : "N/A")}</strong></span>
-                {extractedFields.MAX_CAP && (
-                  <span className="preview-chip">🏦 Capital (MAX_CAP): <strong>{parseMontantTnd(extractedFields.MAX_CAP, 0).toLocaleString('fr-TN')} DT</strong></span>
+                <span className="preview-chip">💰 Prime: <strong>{result?.analyse?.montant_converti_tnd || (rawPrimeChip ? rawPrimeChip + ' millimes' : "N/A")}</strong></span>
+                {rawCapChipVal && (
+                  <span className="preview-chip">
+                    🏦 Capital ({rawCapChipLabel}): <strong>{parseMontantTnd(rawCapChipVal, 0).toLocaleString('fr-TN')} DT</strong>
+                  </span>
                 )}
-                <span className="preview-chip">💳 Mode: <strong>{String(extractedFields.M) === "1" ? "Espèces (M=1)" : "Autre"}</strong></span>
-                <span className="preview-chip">📑 Police: <strong>{extractedFields.N_POLICE || "N/A"}</strong></span>
+                {montantRegToolsOverride && (
+                  <span className="preview-chip" style={{ borderColor: 'var(--text-accent)' }}>
+                    🎯 Cumul RegTools: <strong>{parseMontantTnd(montantRegToolsOverride, 0).toLocaleString('fr-TN')} DT</strong>
+                  </span>
+                )}
+                <span className="preview-chip">💳 Mode: <strong>{String(rawMChip) === "1" ? "Espèces (M=1)" : "Autre"}</strong></span>
+                <span className="preview-chip">📑 Police: <strong>{rawPoliceChip || "N/A"}</strong></span>
                 <span className="preview-chip">🏢 Agence: <strong>{agencyInfo.displayWithCode}</strong></span>
-                {extractedFields.STATUT_CON && (
-                  <span className="preview-chip">⚠️ Statut contrat: <strong>{extractedFields.STATUT_CON}</strong></span>
+                {rawStatutChip && (
+                  <span className="preview-chip">⚠️ Statut contrat: <strong>{rawStatutChip}</strong></span>
                 )}
               </div>
             </div>
@@ -839,8 +876,27 @@ export default function TransactionCaptureAnalyzer() {
                         <option value="eleve">G4 — Chef ent. / Lib. (500k)</option>
                       </select>
                     </div>
+                    <div className="fld" style={{ gap: 2, minWidth: 165 }}>
+                      <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                        Cumul / Montant RegTools (DT ou millimes) :
+                      </label>
+                      <input
+                        type="text"
+                        className="fld-inp"
+                        style={{ fontSize: '0.8rem', padding: '6px 8px' }}
+                        placeholder="ex: 80000 ou 80,000,000"
+                        value={montantRegToolsOverride}
+                        onChange={(e) => handleContextOverrideChange('montant', e.target.value)}
+                      />
+                    </div>
                   </div>
                 </div>
+
+                {!montantRegToolsOverride && analyse.capital_contrat_dt > 0 && analyse.capital_contrat_dt <= 50000 && (activeCode === "SCEN_01" || activeCode === "SCEN_08" || activeCode === "SCEN_11") && (
+                  <div style={{ marginTop: 8, fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                    ℹ️ Les <strong>{analyse.capital_contrat_dt.toLocaleString('fr-TN')} DT</strong> viennent du champ <code>MAX_CAP</code> / <code>VAL_VENTE</code> de cette police. Si RegTools affiche un cumul multi-contrats (ex. <code>80,000,000</code> = 80 000 DT), saisissez-le dans <em>« Cumul / Montant RegTools »</em> (ou collez la ligne <code>max_cap &gt; ...</code> avec le tableau).
+                  </div>
+                )}
 
                 {analyse.alertes_detectees?.length > 1 && (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border-color)', alignItems: 'center' }}>

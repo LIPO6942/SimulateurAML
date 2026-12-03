@@ -203,6 +203,8 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
     valeurBienFmt: client.valeurBien ? `${client.valeurBien.toLocaleString('fr-TN')} TND` : null,
     delai_jours: matchInfo.delai_jours,
     depasseSeuil: matchInfo.depasseSeuil,
+    estCumulMultiContrats: !!client.estCumulMultiContrats,
+    capitalContratFmt: client.capitalContratFmt || null,
     matchRule: matchInfo.rule
   };
 
@@ -692,15 +694,16 @@ export function checkAlert(profile = {}) {
   const modifType = (profile.modification_type || profile.typeOperation || "").toLowerCase();
 
   // Capital Non-Vie (Auto/IRDS ou Multirisque Habitation)
-  const capNonVie = Number(profile.capitalAssure || profile.MAX_CAP || profile.max_cap || profile.VAL_VENTE || 0);
+  const rawMaxCap = profile.capitalAssure ?? profile.MAX_CAP ?? profile.max_cap ?? profile.VAL_VENTE ?? profile.val_vente ?? 0;
+  const capNonVie = Number(rawMaxCap);
   // Prime Non-Vie
-  const primeNonVie = Number(profile.prime || profile.PRIME_ENCAIS || 0);
+  const primeNonVie = Number(profile.prime ?? profile.PRIME_ENCAIS ?? profile.prime_encais ?? 0);
   // Rachat Vie
   const rachatVie = Number(profile.valeurRachat || profile.capital || 0);
   // Augmentation ratio
   const ratioAugment = Number(profile.augmentationCapital || (profile.capital && profile.Capital_previous ? profile.capital / profile.Capital_previous : 0));
   // Capital Vie (fin de contrat)
-  const capVieFin = Number(profile.capitalAssureVie || profile.Capital_fin_contrat || (isVieEpargne ? capNonVie : 0));
+  const capVieFin = Number(profile.capitalAssureVie ?? profile.Capital_fin_contrat ?? (isVieEpargne ? capNonVie : 0));
   // Primes cumulées Vie
   const primesVieTotales = Number(profile.primesVieTotales || profile["montant total des primes versees"] || (isVieEpargne ? primeNonVie : 0));
   // Espèces

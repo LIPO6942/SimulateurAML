@@ -373,9 +373,12 @@ export async function evaluateTransactionDataWithGroq(data, options = {}) {
     const grpOpt = options?.groupeOverride && options.groupeOverride !== "auto"
         ? `\nStatut professionnel RegTools : ${options.groupeOverride}`
         : "";
+    const montantOpt = options?.montantRegToolsOverride
+        ? `\nCumul / Montant affiché dans l'alerte RegTools : ${options.montantRegToolsOverride}`
+        : "";
 
     const prompt = `Voici les données extraites d'une transaction d'assurance (quittance / alerte RegTools) :
-${JSON.stringify(data, null, 2)}${agencyHint}${scenOpt}${grpOpt}
+${JSON.stringify(data, null, 2)}${agencyHint}${scenOpt}${grpOpt}${montantOpt}
 
 En te basant sur la réglementation tunisienne (Loi 2015-26, Règlements CGA, seuils des 13 scénarios dont Scénario 01 capitaux Non-Vie et Scénario 10 espèces > 5 000 DT) :
 1. Détermine le scénario exact déclenché (ne te focalise pas sur une petite prime si l'alerte porte sur les capitaux assurés MAX_CAP) et si l'alerte peut être clôturée sans suite.
@@ -419,6 +422,31 @@ Renvoie STRICTEMENT un JSON correspondant au schéma attendu.`;
 // ─── PARSING ET UTILITAIRES DE TEXTE (TABLEAU / TSV / CLÉ-VALEUR) ────────────
 
 /**
+ * Recherche une valeur dans un objet de champs de manière insensible à la casse
+ * en respectant l'ordre de priorité des clés candidates.
+ */
+export function getFieldCI(fields, ...keys) {
+    if (!fields || typeof fields !== "object") return undefined;
+    for (const k of keys) {
+        if (fields[k] !== undefined && fields[k] !== null && String(fields[k]).trim() !== "") {
+            return fields[k];
+        }
+    }
+    const lowerMap = new Map();
+    for (const [fk, fv] of Object.entries(fields)) {
+        const lk = fk.trim().toLowerCase();
+        if (!lowerMap.has(lk) && fv !== undefined && fv !== null && String(fv).trim() !== "") {
+            lowerMap.set(lk, fv);
+        }
+    }
+    for (const k of keys) {
+        const found = lowerMap.get(String(k).trim().toLowerCase());
+        if (found !== undefined) return found;
+    }
+    return undefined;
+}
+
+/**
  * Analyse du texte brut copié depuis RegTools (tableau TSV, clé-valeur, deux colonnes, etc.)
  * Extrait automatiquement toutes les paires CLE / VALEUR avec une précision de 100%.
  */
@@ -459,7 +487,7 @@ export function parseTableText(rawText) {
             const idx = line.indexOf('\t');
             const k = line.slice(0, idx).trim();
             const v = line.slice(idx + 1).trim();
-            if (k) {
+            if (k && !k.includes('>') && !k.includes('<')) {
                 result[k] = v;
                 validCount++;
                 continue;
@@ -536,10 +564,12 @@ export function parseTableText(rawText) {
     if (!result.RISK_REGTOOLS && /^\s*risque elev[eé]\s*$/im.test(rawText)) {
         result.RISK_REGTOOLS = "RE";
     }
-    if (!result.MAX_CAP) {
-        const capLine = rawText.match(/max_cap\s*>\s*[\d,.\s]+\s+([\d,.\s]+)/i);
-        if (capLine && capLine[1]) {
-            result.MAX_CAP = capLine[1].replace(/[,\s]/g, "");
+    const capMatch = rawText.match(/max_cap\s*>\s*[\d,.]+\s+([\d,]+)/i);
+    if (capMatch && capMatch[1]) {
+        const cleanedCap = capMatch[1].replace(/[,\s]/g, "");
+        if (cleanedCap) {
+            result.MONTANT_REGTOOLS = cleanedCap;
+            if (!getFieldCI(result, "MAX_CAP", "max_cap")) result.max_cap = cleanedCap;
         }
     }
 
@@ -657,45 +687,69 @@ export const EXEMPLE_TAXI = {
  * Évalue la transaction sur l'ensemble des 13 scénarios réglementaires AML.
  */
 export function evaluateTransactionLocally(rawFields = {}, options = {}) {
-    // Normalisation des champs
-    const nom = rawFields.NOM_ADH || rawFields.nom || "BADRI ISSAM";
-    const titre = rawFields.LIB_TIT || rawFields.titre || "Mr";
-    const prof = rawFields.LIB_PROF || rawFields.profession || rawFields.activite || "CHAUFFEUR DE TAXI";
-    const cin = rawFields.CIN || rawFields.cin || "8772861";
-    const agence = rawFields.AGENCE || rawFields.CODE_AGENCE || rawFields.C_AGENCE || rawFields.agence || "117";
+    // Normalisation insensible à la casse des champs (ex: max_cap vs MAX_CAP, source_system, etc.)
+    const hasFields = rawFields && Object.keys(rawFields).length > 0;
+    const normFields = {
+        ...rawFields,
+        C_BR: getFieldCI(rawFields, "C_BR", "c_br"),
+        N_CIE: getFieldCI(rawFields, "N_CIE", "n_cie"),
+        C_PRODUIT: getFieldCI(rawFields, "C_PRODUIT", "c_produit", "CODE_PRODUIT", "N_PRODUIT"),
+        LIB_CIE: getFieldCI(rawFields, "LIB_CIE", "lib_cie"),
+        N_BRA: getFieldCI(rawFields, "N_BRA", "n_bra"),
+        LIB_BRANCHE: getFieldCI(rawFields, "LIB_BRANCHE", "LIB_BRAN", "lib_branche"),
+        LIB_PRODUIT: getFieldCI(rawFields, "LIB_PRODUIT", "lib_produit", "PRODUIT", "produit"),
+        MAX_CAP: getFieldCI(rawFields, "MAX_CAP", "max_cap"),
+        VAL_VENTE: getFieldCI(rawFields, "VAL_VENTE", "val_vente"),
+        VAL_NEUF: getFieldCI(rawFields, "VAL_NEUF", "val_neuf"),
+        PRIME_ENCAIS: getFieldCI(rawFields, "PRIME_ENCAIS", "prime_encais", "PRIME", "prime"),
+        M: getFieldCI(rawFields, "M", "m"),
+        source_system: getFieldCI(rawFields, "source_system", "SOURCE_SYSTEM"),
+    };
+
+    const nom = getFieldCI(rawFields, "NOM_ADH", "nom") || (hasFields ? "Sociétaire" : "BADRI ISSAM");
+    const titre = getFieldCI(rawFields, "LIB_TIT", "titre") || "Mr";
+    const prof = getFieldCI(rawFields, "LIB_PROF", "profession", "activite") || (hasFields ? "Salarié" : "CHAUFFEUR DE TAXI");
+    const cin = getFieldCI(rawFields, "CIN", "cin") || (hasFields ? "N/A" : "8772861");
+    const agence = getFieldCI(rawFields, "AGENCE", "CODE_AGENCE", "C_AGENCE", "agence") || (hasFields ? "" : "117");
     const agencyInfo = resolveAgencyInfo(agence);
     const agenceNote = agencyInfo.found
         ? `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`
-        : `Agence ${agence}`;
+        : (agence ? `Agence ${agence}` : "Agence non renseignée");
     const agenceCourt = agencyInfo.found
         ? agencyInfo.labelAvecDelegation
-        : `Agence ${agence}`;
+        : (agence ? `Agence ${agence}` : "l'agence");
     const profNaturelle = formatProfessionHuman(prof);
-    const police = rawFields.N_POLICE || rawFields.police || "100117104";
-    const effPol = rawFields.EFF_POL || rawFields.dateEffet || "13/07/2024";
-    const finPol = rawFields.FIN_POL || "12/07/2026";
-    const quittance = rawFields.N_QUITTANCE || rawFields.quittance || "451255108";
-    const effQuit = rawFields.EFF_QUIT || "13/01/2026";
-    const statutContrat = (rawFields.STATUT_CON || "").toLowerCase();
-    const cStatut = rawFields.CSTATUT || "2";
+    const police = getFieldCI(rawFields, "N_POLICE", "police") || (hasFields ? "N/A" : "100117104");
+    const effPol = getFieldCI(rawFields, "EFF_POL", "dateEffet") || (hasFields ? "N/A" : "13/07/2024");
+    const finPol = getFieldCI(rawFields, "FIN_POL") || "";
+    const quittance = getFieldCI(rawFields, "N_QUITTANCE", "quittance") || (hasFields ? "N/A" : "451255108");
+    const effQuit = getFieldCI(rawFields, "EFF_QUIT") || (hasFields ? "N/A" : "13/01/2026");
+    const cStatut = String(getFieldCI(rawFields, "CSTATUT") ?? (hasFields ? "" : "2")).trim();
+    const rawStatutCon = getFieldCI(rawFields, "STATUT_CON");
+    const statutContrat = (rawStatutCon || (cStatut === "0" ? "en vigueur" : cStatut === "2" ? "suspendu" : "")).toLowerCase();
 
     // Détection automatique du produit contracté et de la branche
-    const productInfo = resolveProductInfo(rawFields);
+    const productInfo = resolveProductInfo(normFields);
     const produitCourt = shortProductLabel(productInfo);
-    const branchDetected = detectBranchAndSystem(rawFields);
-    const sourceSystem = rawFields.source_system || productInfo.source_system || branchDetected.source_system || "Auto/Irds";
+    const branchDetected = detectBranchAndSystem(normFields);
+    const sourceSystem = normFields.source_system || productInfo.source_system || branchDetected.source_system || "Auto/Irds";
 
     // Traitement du montant (millimes vs Dinars)
-    const montantDinars = parseMontantTnd(rawFields.PRIME_ENCAIS ?? rawFields.montant, 70.416);
+    const rawPrimeEncais = normFields.PRIME_ENCAIS ?? getFieldCI(rawFields, "montant");
+    const montantDinars = parseMontantTnd(rawPrimeEncais, hasFields ? 0 : 70.416);
     const montantFmt = montantDinars.toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + " TND";
-    const montantMillimesStr = rawFields.PRIME_ENCAIS ? ` (${rawFields.PRIME_ENCAIS} millimes)` : "";
+    const montantMillimesStr = rawPrimeEncais ? ` (${rawPrimeEncais} millimes)` : "";
 
     // Valeur déclarée (véhicule / bien)
-    const valBienDinars = parseMontantTnd(rawFields.VAL_VENTE || rawFields.VAL_NEUF, 20000);
+    const rawValBien = (normFields.VAL_VENTE && String(normFields.VAL_VENTE).trim() !== "0")
+        ? normFields.VAL_VENTE
+        : normFields.VAL_NEUF;
+    const valBienDinars = parseMontantTnd(rawValBien, hasFields ? 0 : 20000);
     const valBienFmt = valBienDinars.toLocaleString('fr-TN') + " TND";
 
     // Mode d'encaissement (M = 1 => Espèces)
-    const isEspeces = String(rawFields.M ?? "1").trim() === "1";
+    const mVal = String(normFields.M ?? "1").trim();
+    const isEspeces = mVal === "1";
     const mode = isEspeces ? "Espèces (M=1)" : "Chèque / Virement / Bancaire";
 
     // Ratio prime / valeur
@@ -707,11 +761,17 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     const isTaxiOrTransport = profNorm.includes("taxi") || profNorm.includes("chauffeur") || profNorm.includes("transport");
     const isEtudiantOuSansProf = profNorm.includes("etudiant") || profNorm.includes("sans profession") || profNorm.includes("chomeur") || profNorm.includes("inactif");
 
-    const scenarioOverride = options.scenarioOverride || rawFields.SCENARIO_REGTOOLS || "auto";
-    const groupeOverride = options.groupeOverride || rawFields.STATUT_PRO_REGTOOLS || (rawFields.statutProfessionnel ? getGroupe(rawFields.statutProfessionnel) : "auto");
-    const risqueOverride = options.risqueOverride || rawFields.RISK_REGTOOLS || (String(rawFields.riskValue || "").toLowerCase().includes("elev") ? "RE" : "auto");
+    const scenarioOverride = options.scenarioOverride || getFieldCI(rawFields, "SCENARIO_REGTOOLS") || "auto";
+    const groupeOverride = options.groupeOverride || getFieldCI(rawFields, "STATUT_PRO_REGTOOLS") || (getFieldCI(rawFields, "statutProfessionnel") ? getGroupe(getFieldCI(rawFields, "statutProfessionnel")) : "auto");
+    const risqueOverride = options.risqueOverride || getFieldCI(rawFields, "RISK_REGTOOLS") || (String(getFieldCI(rawFields, "riskValue") || "").toLowerCase().includes("elev") ? "RE" : "auto");
 
-    const capitalAssureDinars = parseMontantTnd(rawFields.MAX_CAP || rawFields.VAL_VENTE, 0);
+    const rawCapContract = (normFields.MAX_CAP && String(normFields.MAX_CAP).trim() !== "0")
+        ? normFields.MAX_CAP
+        : normFields.VAL_VENTE;
+    const capitalAssureDinars = parseMontantTnd(rawCapContract, 0);
+    const montantRegToolsDinars = parseMontantTnd(options.montantRegToolsOverride ?? getFieldCI(rawFields, "MONTANT_REGTOOLS"), 0);
+    const effectiveCapNonVie = montantRegToolsDinars > 0 ? montantRegToolsDinars : capitalAssureDinars;
+    const estCumulMultiContrats = montantRegToolsDinars > 0 && capitalAssureDinars > 0 && montantRegToolsDinars !== capitalAssureDinars;
 
     // Évaluation via le moteur officiel des 13 scénarios
     const amlProfile = {
@@ -719,32 +779,35 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         prenom: "",
         activite: prof,
         LIB_PROF: prof,
-        statutProfessionnel: rawFields.statutProfessionnel,
+        statutProfessionnel: getFieldCI(rawFields, "statutProfessionnel"),
         groupeOverride: groupeOverride !== "auto" ? groupeOverride : undefined,
         niveauRisque: risqueOverride === "RE" ? "RE" : "RM/RF",
-        C_BR: rawFields.C_BR || rawFields.c_br || productInfo.codeBranche,
-        N_CIE: rawFields.N_CIE || rawFields.n_cie || productInfo.codeProduit,
-        C_PRODUIT: rawFields.C_PRODUIT || rawFields.c_produit || productInfo.codeProduit,
-        LIB_CIE: rawFields.LIB_CIE || rawFields.lib_cie,
-        N_BRA: rawFields.N_BRA || rawFields.n_bra,
-        LIB_BRANCHE: rawFields.LIB_BRANCHE || rawFields.LIB_BRAN || rawFields.lib_branche,
+        C_BR: normFields.C_BR || productInfo.codeBranche,
+        N_CIE: normFields.N_CIE || productInfo.codeProduit,
+        C_PRODUIT: normFields.C_PRODUIT || productInfo.codeProduit,
+        LIB_CIE: normFields.LIB_CIE,
+        N_BRA: normFields.N_BRA,
+        LIB_BRANCHE: normFields.LIB_BRANCHE,
         LIB_PRODUIT: productInfo.nomProduit,
         produit: productInfo.nomProduit,
         produitInfo: productInfo,
         branche: productInfo.branche,
         source_system: sourceSystem,
         typeOperation: "souscription",
-        capitalAssure: capitalAssureDinars,
+        capitalAssure: effectiveCapNonVie,
+        capitalAssureVie: branchDetected.isVie ? effectiveCapNonVie : 0,
+        estCumulMultiContrats,
+        capitalContratFmt: capitalAssureDinars > 0 ? `${capitalAssureDinars.toLocaleString('fr-TN')} DT` : null,
         prime: montantDinars,
         paiementEspeces: isEspeces ? montantDinars : 0,
         isEspeces,
-        M: rawFields.M,
+        M: mVal,
         MODE_PAIEMENT: isEspeces ? "ESPECE" : "AUTRE",
         police,
         quittance,
         agence,
         valeurBien: valBienDinars,
-        pays: rawFields.pays || "Tunisie"
+        pays: getFieldCI(rawFields, "pays") || "Tunisie"
     };
 
     const alertResults = checkAlert(amlProfile);
@@ -767,22 +830,22 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         let valeur = montantDinars;
         let valeurFmt = montantFmt;
         if (scenCode === "SCEN_01" || scenCode === "SCEN_08" || scenCode === "SCEN_11") {
-            valeur = capitalAssureDinars || valBienDinars;
+            valeur = effectiveCapNonVie || valBienDinars;
             valeurFmt = `${valeur.toLocaleString('fr-TN')} DT`;
             if (scenCode === "SCEN_01" && !forcedGroupeKey && groupeOverride === "auto" && valeur > 50000 && rule.seuilDT && valeur <= rule.seuilDT) {
                 rule = scen.sousRegles.find(r => r.groupe === "groupe1" && !r.risqueEleve) || rule;
             }
         } else if (scenCode === "SCEN_02" || scenCode === "SCEN_12" || scenCode === "SCEN_10") {
-            valeur = montantDinars;
-            valeurFmt = `${montantDinars.toLocaleString('fr-TN')} DT`;
+            valeur = (montantRegToolsDinars > 0 && scenCode === "SCEN_02") ? montantRegToolsDinars : montantDinars;
+            valeurFmt = `${valeur.toLocaleString('fr-TN')} DT`;
         } else if (scenCode === "SCEN_03" || scenCode === "SCEN_06") {
-            valeur = parseMontantTnd(rawFields.VAL_RACHAT || rawFields.RACHAT, 0) || capitalAssureDinars || montantDinars;
+            valeur = parseMontantTnd(rawFields.VAL_RACHAT || rawFields.RACHAT, 0) || effectiveCapNonVie || montantDinars;
             valeurFmt = `${valeur.toLocaleString('fr-TN')} DT`;
         } else if (scenCode === "SCEN_05") {
-            valeur = capitalAssureDinars || valBienDinars || montantDinars;
+            valeur = effectiveCapNonVie || valBienDinars || montantDinars;
             valeurFmt = `${valeur.toLocaleString('fr-TN')} DT`;
         } else if (scenCode === "SCEN_13") {
-            valeur = parseMontantTnd(rawFields.MONTANT_AVANCE || rawFields.AVANCE, 0) || capitalAssureDinars || montantDinars;
+            valeur = parseMontantTnd(rawFields.MONTANT_AVANCE || rawFields.AVANCE, 0) || effectiveCapNonVie || montantDinars;
             valeurFmt = `${valeur.toLocaleString('fr-TN')} DT`;
         } else if (scenCode === "SCEN_04") {
             valeurFmt = amlProfile.pays || "Pays GAFI";
@@ -821,11 +884,11 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
             const forced = buildScenarioAlert(scenarioOverride);
             if (forced) triggeredAlerts = [forced, ...triggeredAlerts];
         }
-    } else if (triggeredAlerts.length === 0 && !branchDetected.isVie && capitalAssureDinars > 50000 && !depasseSeuilCash && montantDinars < 400) {
-        // Lorsqu'une prime est très faible (< 400 DT, ex: 56,976 TND) mais que MAX_CAP > 50 000 DT (ex: 80 000 DT),
-        // l'alerte RegTools provient du scénario SCEN_01 (souvent classé G1 "Travailleur indépendant" côté RegTools).
-        const inferredScen01 = buildScenarioAlert("SCEN_01", "groupe1");
-        if (inferredScen01) triggeredAlerts = [inferredScen01];
+    } else if (triggeredAlerts.length === 0 && effectiveCapNonVie > 50000 && !depasseSeuilCash && montantDinars < 400) {
+        // Lorsqu'une prime est très faible (< 400 DT, ex: 56,976 TND) mais que max_cap > 50 000 DT (ex: 80 000 DT),
+        // l'alerte RegTools provient du scénario basé sur les capitaux assurés (SCEN_01 Non-Vie ou SCEN_11 Vie, souvent classé G1).
+        const inferredScen = buildScenarioAlert(branchDetected.isVie ? "SCEN_11" : "SCEN_01", "groupe1");
+        if (inferredScen) triggeredAlerts = [inferredScen];
     }
 
     let decision = "CLOTURE_SANS_SUITE";
@@ -991,11 +1054,14 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
 
         const modeDesc = isEspeces ? "espèces (M=1)" : "virement / chèque bancaire";
         if (topAlert.code === "SCEN_01" || topAlert.code === "SCEN_08") {
+            const detailContratCap = estCumulMultiContrats
+                ? `cumul global de ${topAlert.valeurs} (dont ${capitalAssureDinars.toLocaleString('fr-TN')} DT sur la police n°${police})`
+                : `plafond garanti de ${topAlert.valeurs} adapté au risque couvert (${productInfo.codeBranche === "B" ? "couverture multirisque habitation" : `valeur déclarée ${valBienFmt}`})`;
             points = [
                 `Scénario déclencheur : ${topAlert.code} — ${topAlert.label} (${topAlert.valeurs}${topAlert.depasseSeuil === false ? `, seuil réf. ${topAlert.seuil}` : ` > seuil ${topAlert.seuil}`}).`,
                 `Produit contracté identifié : ${productInfo.libelleComplet || productInfo.nomProduit}.`,
                 `Agence rattachée : ${agencyInfo.displayWithCode}.`,
-                `Cohérence des capitaux assurés : plafond garanti de ${topAlert.valeurs} adapté au risque couvert (${productInfo.codeBranche === "B" ? "couverture multirisque habitation" : `valeur déclarée ${valBienFmt}`}) et au profil (${prof}).`,
+                `Cohérence des capitaux assurés : ${detailContratCap}, cohérent avec le profil (${prof}).`,
                 `Règlement de quittance : prime de ${montantFmt} réglée en ${modeDesc}${!depasseSeuilCash ? " (sous le seuil d'espèces de 5 000 DT)" : ""}, sans anomalie LCB-FT.`
             ];
         } else if (topAlert.code === "SCEN_02" || topAlert.code === "SCEN_12") {
@@ -1040,28 +1106,28 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
 
     return {
         champs_extraits: {
-            N_CLIENT: rawFields.N_CLIENT || "670047",
+            N_CLIENT: getFieldCI(rawFields, "N_CLIENT") || (hasFields ? "" : "670047"),
             NOM_ADH: nom,
             LIB_TIT: titre,
             LIB_PROF: prof,
-            C_PROF: rawFields.C_PROF || "55",
+            C_PROF: getFieldCI(rawFields, "C_PROF") || (hasFields ? "" : "55"),
             CIN: cin,
-            DT_CIN: rawFields.DT_CIN || "17/09/2020",
-            V_CIN: rawFields.V_CIN || "SFAX",
+            DT_CIN: getFieldCI(rawFields, "DT_CIN") || (hasFields ? "" : "17/09/2020"),
+            V_CIN: getFieldCI(rawFields, "V_CIN") || (hasFields ? "" : "SFAX"),
             AGENCE: agence,
             N_POLICE: police,
             EFF_POL: effPol,
-            FIN_POL: finPol,
-            VAL_VENTE: rawFields.VAL_VENTE || "20000000",
-            VAL_NEUF: rawFields.VAL_NEUF || "0",
-            PRIME_ENCAIS: rawFields.PRIME_ENCAIS || "70416",
-            M: rawFields.M || "1",
+            FIN_POL: finPol || (hasFields ? "" : "12/07/2026"),
+            VAL_VENTE: normFields.VAL_VENTE || (hasFields ? "0" : "20000000"),
+            VAL_NEUF: normFields.VAL_NEUF || "0",
+            PRIME_ENCAIS: normFields.PRIME_ENCAIS || (hasFields ? "0" : "70416"),
+            M: mVal,
             N_QUITTANCE: quittance,
             EFF_QUIT: effQuit,
-            FIN_QUIT: rawFields.FIN_QUIT || "12/07/2026",
+            FIN_QUIT: getFieldCI(rawFields, "FIN_QUIT") || (hasFields ? "" : "12/07/2026"),
             source_system: sourceSystem,
-            STATUT_CON: rawFields.STATUT_CON || "suspendu",
-            CSTATUT: rawFields.CSTATUT || "2",
+            STATUT_CON: rawStatutCon || statutContrat || "",
+            CSTATUT: cStatut,
             ...rawFields
         },
         analyse: {
@@ -1084,7 +1150,10 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
             motif_soupcon_goaml: motifSoupcon,
             alertes_detectees: triggeredAlerts,
             scenario_utilise: triggeredAlerts[0]?.code || (scenarioOverride !== "auto" ? scenarioOverride : "AUCUN"),
-            groupe_utilise: alertResults.groupeLabel
+            groupe_utilise: alertResults.groupeLabel,
+            capital_contrat_dt: capitalAssureDinars,
+            capital_regtools_dt: effectiveCapNonVie,
+            est_cumul_multicontrats: estCumulMultiContrats
         }
     };
 }

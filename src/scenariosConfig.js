@@ -64,12 +64,16 @@ export const AML_SCENARIOS = [
       { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 500000000, seuilDT: 500000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Normal/Modéré" },
       { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 200000000, seuilDT: 200000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Élevé" },
     ],
-    motifClotureTemplate: (data) =>
-      data.codeBranche === "B"
+    motifClotureTemplate: (data) => {
+      if (data.estCumulMultiContrats) {
+        return `Cumul des capitaux assurés (${data.valeurFmt}) cohérent avec le ${data.produitCourt} et le profil (${data.profNaturelle}). Dossier classé.`;
+      }
+      return data.codeBranche === "B"
         ? `Plafond de garanties (${data.valeurFmt}) normal pour un ${data.produitCourt}, en phase avec le profil (${data.profNaturelle}). Dossier classé.`
-        : `Capitaux assurés (${data.valeurFmt}) cohérents avec le bien garanti et l'activité du client (${data.profNaturelle}), rien à signaler.`,
+        : `Capitaux assurés (${data.valeurFmt}) cohérents avec le bien garanti et l'activité du client (${data.profNaturelle}), rien à signaler.`;
+    },
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Examen sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}${data.quittance ? `, Quittance n°${data.quittance}` : ''}, ${data.agence}).\n2. DÉCLENCHEUR : Somme des capitaux assurés Non-Vie (${data.valeurFmt}) ${data.depasseSeuil === false ? 'contrôlée au regard du' : 'excédant le'} seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT pour la catégorie ${rule.label}.\n3. ANALYSE KYC : Sociétaire ${data.nom} (${data.profession}), risque ${data.risque}.\n4. POINTS DE CONTRÔLE : Contrôle de la réalité du bien assuré et adéquation des garanties au titre du produit ${data.produit}. Aucune anomalie LCB-FT.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Examen sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}${data.quittance ? `, Quittance n°${data.quittance}` : ''}, ${data.agence}).\n2. DÉCLENCHEUR : Somme des capitaux assurés Non-Vie (${data.valeurFmt}${data.capitalContratFmt && data.estCumulMultiContrats ? `, dont ${data.capitalContratFmt} sur cette police` : ''}) ${data.depasseSeuil === false ? 'contrôlée au regard du' : 'excédant le'} seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT pour la catégorie ${rule.label}.\n3. ANALYSE KYC : Sociétaire ${data.nom} (${data.profession}), risque ${data.risque}.\n4. POINTS DE CONTRÔLE : Contrôle de la réalité du bien assuré et adéquation des garanties au titre du produit ${data.produit}. Aucune anomalie LCB-FT.`
   },
   {
     id: 2,
