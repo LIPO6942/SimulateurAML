@@ -1,4 +1,4 @@
-import { checkAlert, AML_SCENARIOS, getGroupe, mapGroupeKey, detectBranchAndSystem, resolveProductInfo, generateDecisionsForScenario, formatProfessionHuman, shortProductLabel } from './engine.js';
+import { checkAlert, AML_SCENARIOS, getGroupe, mapGroupeKey, detectBranchAndSystem, resolveProductInfo, generateDecisionsForScenario, formatProfessionHuman, shortProductLabel, pickHumanVariant, extractSeniorityInfo } from './engine.js';
 import { resolveAgencyInfo } from './agencesMapping.js';
 
 // ─── GROQ AI SERVICE — Smart-AML Decision Support ──────────────────────────
@@ -171,7 +171,7 @@ Ta mission est d'analyser une capture d'écran d'une transaction ou alerte AML (
 2. Identifier le PRODUIT CONTRACTÉ de l'assuré (déduit de N_CIE, C_PRODUIT, C_BR, LIB_CIE, ex: "Habitation Beyti (Formule Essentielle)", "Automobile Mono", etc.).
 3. Déterminer si l'alerte nécessite RÉELLEMENT une investigation ou si elle justifie une clôture sans suite (Levée de doute).
 4. Commenter IMPÉRATIVEMENT le scénario qui a réellement déclenché l'alerte (ex: si le client est flaggé sur la "Somme des capitaux assuré supérieur à (non vie)" pour 80 000 DT, justifier les 80 000 DT de capitaux assurés et NON la prime payée comme 56,976 TND).
-5. Rédiger la "Raison de clôture" pour le champ obligatoire 'Raison *' de RegTools : si le dossier nécessite une clôture sans suite, rédige UNE SEULE phrase très brève (10 à 22 mots maximum), directe et naturelle comme un analyste conformité humain qui vient d'examiner le dossier (ex: "Capitaux garantis (80 000 DT) cohérents pour un contrat habitation et adaptés au profil du client."). Évite les formulations robotiques ou répétitives. Si une investigation est requise, indique brièvement le motif d'alerte et la pièce demandée.
+5. Rédiger la "Raison de clôture" pour le champ obligatoire 'Raison *' de RegTools : si le dossier nécessite une clôture sans suite, rédige UNE SEULE phrase très brève (12 à 22 mots maximum), directe, variée et naturelle comme un analyste conformité humain qui vient d'examiner le dossier (en t'appuyant sur des faits concrets : ancienneté de la police, prime annuelle modique face aux garanties forfaitaires du pack, valeur du bien ou profession). N'utilise JAMAIS de formules figées ou robotiques comme "Plafond de garanties (...) normal..." ou "sans anomalie LCB-FT. Clôture sans suite.". Si une investigation est requise, indique brièvement le motif d'alerte et la pièce demandée.
 6. Rédiger la "Note d'investigation" formelle pour RegTools, structurée et mentionnant le scénario déclencheur exact, le PRODUIT CONTRACTÉ et le libellé de l'agence.
 7. Renseigner le champ "motif_soupcon_goaml" : s'il n'y a pas lieu de déclarer (cas de clôture sans suite ou faux positif), afficher STRICTEMENT : "Il n'y a pas lieu de déclarer pour ce cas." accompagné d'une brève confirmation de levée de doute. Si un soupçon réel est caractérisé, rédiger l'argumentaire juridique complet pour la CTAF.
 
@@ -799,6 +799,9 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         estCumulMultiContrats,
         capitalContratFmt: capitalAssureDinars > 0 ? `${capitalAssureDinars.toLocaleString('fr-TN')} DT` : null,
         prime: montantDinars,
+        primeFmt: montantFmt,
+        effPol,
+        variantSeed: Number(options.variantSeed || 0),
         paiementEspeces: isEspeces ? montantDinars : 0,
         isEspeces,
         M: mVal,
@@ -962,10 +965,21 @@ Motif : Règlements en espèces importants pour une personne sans ressources ré
             `Absence totale d'anomalie AML : aucun fractionnement, absence de profil PEP/PPE, levée de doute complète.`
         ];
 
-        // Raison de clôture brève et naturelle (analyse humaine)
+        // Raison de clôture brève et naturelle (analyse humaine variée)
+        const senInfo = extractSeniorityInfo(effPol);
+        const variantCtx = { police, nom, variantSeed: Number(options.variantSeed || 0) };
         raisonCloture = (statutContrat.includes("suspend") || cStatut === "2")
-            ? `Régularisation de prime (${montantFmt}, sous seuil espèces) sur ${produitCourt} pour un ${profNaturelle} — RAS.`
-            : `Prime de ${montantFmt} sous le seuil légal sur ${produitCourt}, cohérente avec l'activité du client (${profNaturelle}).`;
+            ? pickHumanVariant([
+                `Régularisation d'une quittance modique (${montantFmt}, sous seuil espèces) sur ${produitCourt} pour un ${profNaturelle}.`,
+                `Encaissement de régularisation (${montantFmt}) sur ${produitCourt}, activité de ${profNaturelle} cohérente — RAS.`
+            ], variantCtx, "NO_SCEN_SUSP")
+            : pickHumanVariant([
+                senInfo && senInfo.ageYears >= 2
+                    ? `Renouvellement sur contrat ouvert depuis ${senInfo.year} (${montantFmt}, sous seuil espèces), profil ${profNaturelle} connu.`
+                    : null,
+                `Prime de ${montantFmt} sous le seuil légal sur ${produitCourt}, cohérente avec l'activité de ${profNaturelle}.`,
+                `Règlement modique (${montantFmt}) en phase avec la situation du ${profNaturelle}, aucun indice suspect.`
+            ], variantCtx, "NO_SCEN_OK");
 
         noteInvestigation = `1. OBJET DU CONTRÔLE & PRODUIT :
 Examen du contrôle RegTools sur la quittance n°${quittance} relative au contrat ${productInfo.libelleComplet} (Police n°${police}, ${agenceNote}), pour un encaissement au comptant de ${montantFmt}${montantMillimesStr} le ${effQuit}.
@@ -1005,8 +1019,12 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
             `Stabilité contractuelle : Relation d'affaires pérenne (Police n°${police} active depuis le ${effPol}).`,
             `Absence d'anomalie LCB-FT : Pas de fractionnement, absence de profil PEP/PPE, sociétaire sans antécédent défavorable.`
         ];
-        // Raison de clôture brève et naturelle (analyse humaine)
-        raisonCloture = `Règlement de ${montantFmt} sur ${produitCourt} cohérent avec la profession (${profNaturelle}) et la valeur du bien (${valBienFmt}), pas de fractionnement.`;
+        // Raison de clôture brève et naturelle (analyse humaine variée)
+        const variantCtx = { police, nom, variantSeed: Number(options.variantSeed || 0) };
+        raisonCloture = pickHumanVariant([
+            `Règlement de ${montantFmt} sur ${produitCourt} cohérent avec l'activité de ${profNaturelle} et le bien assuré (${valBienFmt}).`,
+            `Encaissement comptant (${montantFmt}) compatible avec la profession (${profNaturelle}), aucun fractionnement relevé.`
+        ], variantCtx, "CAS2_OK");
 
         noteInvestigation = `1. OBJET DU CONTRÔLE & PRODUIT :
 Examen de l'alerte "Paiement en espèce" déclenchée sur la quittance n°${quittance} relative au contrat ${productInfo.libelleComplet} (Police n°${police}, ${agenceNote}), pour un encaissement au comptant de ${montantFmt} le ${effQuit}.

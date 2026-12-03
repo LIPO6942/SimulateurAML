@@ -164,6 +164,39 @@ export function shortProductLabel(productInfo = {}) {
 }
 
 /**
+ * Extrait l'année et l'ancienneté (en années) d'une date jj/mm/aaaa ou aaaa-mm-jj
+ */
+export function extractSeniorityInfo(dateStr = "") {
+  const s = String(dateStr || "").trim();
+  if (!s) return null;
+  let year = null;
+  const frMatch = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (frMatch) year = parseInt(frMatch[3], 10);
+  else if (isoMatch) year = parseInt(isoMatch[1], 10);
+  else return null;
+  const currentYear = new Date().getFullYear();
+  if (isNaN(year) || year < 1970 || year > currentYear) return null;
+  return { year, ageYears: currentYear - year };
+}
+
+/**
+ * Sélectionne une formulation humaine de manière déterministe selon le dossier et variantSeed
+ */
+export function pickHumanVariant(variants = [], data = {}, tag = "") {
+  const clean = variants.filter(Boolean);
+  if (clean.length === 0) return "";
+  const seedKey = `${data.police || ""}|${data.nom || ""}|${data.valeurFmt || ""}|${data.primeFmt || ""}|${tag}`;
+  let hash = 2166136261;
+  for (let i = 0; i < seedKey.length; i++) {
+    hash ^= seedKey.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const idx = ((hash >>> 0) + Number(data.variantSeed || 0)) % clean.length;
+  return clean[idx];
+}
+
+/**
  * Générateur automatisé des 3 livrables de décision pour un scénario donné :
  * 1) Raison de clôture (champ rouge obligatoire "Raison *")
  * 2) Note d'investigation
@@ -181,6 +214,12 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
   const agence = agencyInfo.found
     ? `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`
     : (rawAgence ? `Agence ${rawAgence}` : "Agence Principale");
+  const primeDinars = Number(client.prime || 0);
+  const primeFmt = client.primeFmt || (primeDinars > 0
+    ? `${primeDinars.toLocaleString('fr-TN', { minimumFractionDigits: primeDinars % 1 !== 0 ? 3 : 0, maximumFractionDigits: 3 })} DT`
+    : null);
+  const effPol = client.effPol || client.EFF_POL || client.dateSouscription || "";
+  const anciennete = extractSeniorityInfo(effPol);
 
   const data = {
     nom,
@@ -200,7 +239,13 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
     branche: productInfo.nomBranche,
     pays: client.pays || "Tunisie",
     valeurFmt: matchInfo.valeurFmt || `${matchInfo.valeur} TND`,
+    valeurBienDinars: Number(client.valeurBien || 0),
     valeurBienFmt: client.valeurBien ? `${client.valeurBien.toLocaleString('fr-TN')} TND` : null,
+    primeDinars,
+    primeFmt,
+    effPol,
+    anciennete,
+    variantSeed: Number(client.variantSeed || 0),
     delai_jours: matchInfo.delai_jours,
     depasseSeuil: matchInfo.depasseSeuil,
     estCumulMultiContrats: !!client.estCumulMultiContrats,

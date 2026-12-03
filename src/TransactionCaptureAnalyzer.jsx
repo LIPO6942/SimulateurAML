@@ -32,6 +32,7 @@ export default function TransactionCaptureAnalyzer() {
   const [groupeOverride, setGroupeOverride] = useState("auto");
   const [risqueOverride, setRisqueOverride] = useState("auto");
   const [montantRegToolsOverride, setMontantRegToolsOverride] = useState("");
+  const [variantSeed, setVariantSeed] = useState(0);
   const [result, setResult] = useState(null);
   const [copiedField, setCopiedField] = useState(null);
   const dropZoneRef = useRef(null);
@@ -53,13 +54,15 @@ export default function TransactionCaptureAnalyzer() {
     setGroupeOverride(nextGrp);
     setRisqueOverride(nextRisk);
     setMontantRegToolsOverride(nextMontant);
+    setVariantSeed(0);
     setExtractedFields(fields);
     setPastedText(formatFieldsToText(fields));
     const evalRes = evaluateTransactionLocally(fields, {
       scenarioOverride: nextScen,
       groupeOverride: nextGrp,
       risqueOverride: nextRisk,
-      montantRegToolsOverride: nextMontant
+      montantRegToolsOverride: nextMontant,
+      variantSeed: 0
     });
     setResult(evalRes);
     if (noticeMsg) {
@@ -275,7 +278,8 @@ export default function TransactionCaptureAnalyzer() {
         scenarioOverride: nextScen,
         groupeOverride: nextGrp,
         risqueOverride: nextRisk,
-        montantRegToolsOverride: nextMontant
+        montantRegToolsOverride: nextMontant,
+        variantSeed
       });
       setResult(evalRes);
     }
@@ -287,7 +291,8 @@ export default function TransactionCaptureAnalyzer() {
       scenarioOverride: type === 'scenario' ? value : scenarioOverride,
       groupeOverride: type === 'groupe' ? value : groupeOverride,
       risqueOverride: type === 'risque' ? value : risqueOverride,
-      montantRegToolsOverride: type === 'montant' ? value : montantRegToolsOverride
+      montantRegToolsOverride: type === 'montant' ? value : montantRegToolsOverride,
+      variantSeed
     };
     if (type === 'scenario') setScenarioOverride(value);
     if (type === 'groupe') setGroupeOverride(value);
@@ -295,6 +300,21 @@ export default function TransactionCaptureAnalyzer() {
     if (type === 'montant') setMontantRegToolsOverride(value);
     if (extractedFields && Object.keys(extractedFields).length > 0) {
       setResult(evaluateTransactionLocally(extractedFields, nextOpts));
+    }
+  };
+
+  // Génère une autre formulation humaine pertinente pour la raison de clôture
+  const handleCycleClosureWording = () => {
+    const nextSeed = variantSeed + 1;
+    setVariantSeed(nextSeed);
+    if (extractedFields && Object.keys(extractedFields).length > 0) {
+      setResult(evaluateTransactionLocally(extractedFields, {
+        scenarioOverride,
+        groupeOverride,
+        risqueOverride,
+        montantRegToolsOverride,
+        variantSeed: nextSeed
+      }));
     }
   };
 
@@ -323,6 +343,7 @@ export default function TransactionCaptureAnalyzer() {
     setGroupeOverride("auto");
     setRisqueOverride("auto");
     setMontantRegToolsOverride("");
+    setVariantSeed(0);
     setResult(null);
     if (textAreaRef.current) textAreaRef.current.focus();
   };
@@ -403,7 +424,8 @@ export default function TransactionCaptureAnalyzer() {
       scenarioOverride,
       groupeOverride,
       risqueOverride,
-      montantRegToolsOverride
+      montantRegToolsOverride,
+      variantSeed
     });
     setResult(localResult);
   };
@@ -894,7 +916,7 @@ export default function TransactionCaptureAnalyzer() {
 
                 {!montantRegToolsOverride && analyse.capital_contrat_dt > 0 && analyse.capital_contrat_dt <= 50000 && (activeCode === "SCEN_01" || activeCode === "SCEN_08" || activeCode === "SCEN_11") && (
                   <div style={{ marginTop: 8, fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                    ℹ️ Les <strong>{analyse.capital_contrat_dt.toLocaleString('fr-TN')} DT</strong> viennent du champ <code>MAX_CAP</code> / <code>VAL_VENTE</code> de cette police. Si RegTools affiche un cumul multi-contrats (ex. <code>80,000,000</code> = 80 000 DT), saisissez-le dans <em>« Cumul / Montant RegTools »</em> (ou collez la ligne <code>max_cap &gt; ...</code> avec le tableau).
+                    ℹ️ Les <strong>{analyse.capital_contrat_dt.toLocaleString('fr-TN')} DT</strong> viennent du champ <code>max_cap</code> / <code>VAL_VENTE</code> de cette police. Si RegTools affiche un cumul multi-contrats (ex. <code>80,000,000</code> = 80 000 DT), saisissez-le dans <em>« Cumul / Montant RegTools »</em> (ou collez la ligne <code>max_cap &gt; ...</code> avec le tableau).
                   </div>
                 )}
 
@@ -944,12 +966,24 @@ export default function TransactionCaptureAnalyzer() {
                       : <>Dossier maintenu en investigation — motif de demande de justificatif</>}
                   </p>
                 </div>
-                <button
-                  className={`copy-action-btn ${copiedField === 'raison' ? 'copied' : ''}`}
-                  onClick={() => copyToClipboard(analyse.raison_cloture_regtools, 'raison')}
-                >
-                  {copiedField === 'raison' ? '✓ Copié !' : (isCloture ? '📋 Copier la Raison' : '📋 Copier le Motif')}
-                </button>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {isCloture && (
+                    <button
+                      type="button"
+                      className="btn-sec btn-sm"
+                      onClick={handleCycleClosureWording}
+                      title="Proposer une autre formulation humaine pour la raison de clôture"
+                    >
+                      ↻ Autre formulation
+                    </button>
+                  )}
+                  <button
+                    className={`copy-action-btn ${copiedField === 'raison' ? 'copied' : ''}`}
+                    onClick={() => copyToClipboard(analyse.raison_cloture_regtools, 'raison')}
+                  >
+                    {copiedField === 'raison' ? '✓ Copié !' : (isCloture ? '📋 Copier la Raison' : '📋 Copier le Motif')}
+                  </button>
+                </div>
               </div>
               <div className="copy-text-box">
                 {analyse.raison_cloture_regtools}
