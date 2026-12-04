@@ -1,13 +1,35 @@
 // ─── MOTEUR DE DÉTECTION & DÉCISION LCB-FT — 13 SCÉNARIOS RÉGLEMENTAIRES ────────
 import { AML_SCENARIOS, PROFESSIONS_GROUPS, PAYS_RISQUE_ELEVE } from './scenariosConfig.js';
 import { AGENCES_MAPPING, resolveAgencyInfo } from './agencesMapping.js';
+import {
+  resolveProfessionInfo,
+  normalizeProfessionKey,
+  REGTOOLS_CATEGORIES,
+  REGTOOLS_NOMENCLATURE,
+  EDI_TO_REGTOOLS_MAP,
+  EDI_UNMAPPED_ORANGE,
+  inferGroupFromStatusLabel
+} from './professionsMapping.js';
 
-export { AML_SCENARIOS, PROFESSIONS_GROUPS, PAYS_RISQUE_ELEVE, AGENCES_MAPPING, resolveAgencyInfo };
+export {
+  AML_SCENARIOS,
+  PROFESSIONS_GROUPS,
+  PAYS_RISQUE_ELEVE,
+  AGENCES_MAPPING,
+  resolveAgencyInfo,
+  resolveProfessionInfo,
+  normalizeProfessionKey,
+  REGTOOLS_CATEGORIES,
+  REGTOOLS_NOMENCLATURE,
+  EDI_TO_REGTOOLS_MAP,
+  EDI_UNMAPPED_ORANGE,
+  inferGroupFromStatusLabel
+};
 
 /**
- * Détermine le groupe d'activité socio-professionnel (g1, g2, g3, g4)
+ * Détermine le groupe d'activité socio-professionnel (g1, g2, g3, g4) à partir du STATUT professionnel
  */
-export function getGroupe(activite = "") {
+export function getGroupe(activite = "", cProf = "") {
   const a = (activite || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
   if (["faible", "g1", "groupe1"].includes(a)) return "faible";
   if (["moyen", "g2", "groupe2"].includes(a)) return "moyen";
@@ -22,6 +44,11 @@ export function getGroupe(activite = "") {
   }
   if (PROFESSIONS_GROUPS.groupe4.roles.some(r => a.includes(r.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")))) {
     return "eleve"; // g4 (Chef d'entreprise, Prof libérale)
+  }
+
+  const profInfo = resolveProfessionInfo(activite, cProf);
+  if (profInfo.groupe) {
+    return profInfo.groupe;
   }
   return "moyen"; // g2 (Salarié, Fonctionnaire) par défaut
 }
@@ -122,21 +149,8 @@ export function calculateRiskScore(indicators) {
 /**
  * Formate une profession brute (ex: "CHAUFFEUR DE TAXI", "MEDECIN (CABINET)") en libellé naturel humain
  */
-export function formatProfessionHuman(profession = "") {
-  const p = String(profession || "").trim();
-  if (!p) return "salarié";
-  const upperNorm = p.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  if (upperNorm.includes("MEDECIN")) return "médecin";
-  if (upperNorm.includes("ETUDIANT")) return "étudiant";
-  if (upperNorm.includes("RETRAIT")) return "retraité";
-  if (upperNorm.includes("SALARI")) return "salarié";
-  if (upperNorm.includes("COMMERCANT")) return "commerçant";
-  if (upperNorm.includes("LIBERAL")) return "profession libérale";
-  if (upperNorm === "SURVEILLANT GENERALE") return "surveillant général";
-  if (upperNorm === "SURVEILLANTE GENERALE") return "surveillante générale";
-  const cleaned = p.replace(/\s*\(CABINET\)\s*/i, "").trim();
-  if (["PDG", "DG", "PM", "ONG"].includes(cleaned.toUpperCase())) return cleaned.toUpperCase();
-  return cleaned.toLowerCase();
+export function formatProfessionHuman(profession = "", cProf = "") {
+  return resolveProfessionInfo(profession, cProf).humanLabel;
 }
 
 /**
@@ -221,10 +235,12 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
   const effPol = client.effPol || client.EFF_POL || client.dateSouscription || "";
   const anciennete = extractSeniorityInfo(effPol);
 
+  const profInfo = resolveProfessionInfo(profession, client.C_PROF || "");
   const data = {
     nom,
     profession,
-    profNaturelle: formatProfessionHuman(profession),
+    profNaturelle: profInfo.humanLabel,
+    profRegTools: profInfo.regToolsActivity || profession,
     risque,
     police,
     quittance,
@@ -713,7 +729,7 @@ export function resolveProductInfo(profile = {}) {
 export function checkAlert(profile = {}) {
   const groupeSlug = profile.groupeOverride
     ? getGroupe(profile.groupeOverride)
-    : getGroupe(profile.statutProfessionnel || profile.activite || profile.LIB_PROF || "salarié");
+    : getGroupe(profile.statutProfessionnel || profile.activite || profile.LIB_PROF || "salarié", profile.C_PROF || "");
   const groupeKey = mapGroupeKey(groupeSlug);
   const isRisqueEleve = profile.niveauRisque === "RE" || profile.riskValue === "Risque Elevé" || !!profile.niveauRisqueElevé;
   const risqueLabel = isRisqueEleve ? "RE" : "RM/RF";
@@ -1136,7 +1152,8 @@ export function checkAlert(profile = {}) {
 export function evaluateStrongSuspicion(profile = {}, alertData = {}) {
   const alertes = alertData.alertes || (alertData.indicators || []).filter(i => i.alerte);
   const codes = new Set(alertes.map(a => a.code || `SCEN_${String(a.id).padStart(2, "0")}`));
-  const profRaw = String(profile.statutProfessionnel || profile.activite || profile.LIB_PROF || "")
+  const profInfo = resolveProfessionInfo(profile.statutProfessionnel || profile.activite || profile.LIB_PROF || "", profile.C_PROF || "");
+  const profRaw = `${profile.statutProfessionnel || profile.activite || profile.LIB_PROF || ""}`
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");

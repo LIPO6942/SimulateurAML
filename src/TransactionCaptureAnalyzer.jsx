@@ -13,7 +13,7 @@ import {
   parseMontantTnd
 } from './groqService.js';
 import { resolveAgencyInfo } from './agencesMapping.js';
-import { AML_SCENARIOS } from './engine.js';
+import { AML_SCENARIOS, resolveProfessionInfo } from './engine.js';
 
 export default function TransactionCaptureAnalyzer() {
   const [inputMode, setInputMode] = useState("text"); // "text" ou "image"
@@ -461,6 +461,8 @@ export default function TransactionCaptureAnalyzer() {
   const rawCapChipLabel = (rawMaxCapField && String(rawMaxCapField).trim() !== "0") ? "max_cap" : "VAL_VENTE";
   const rawNomChip = getFieldCI(extractedFields, "NOM_ADH", "nom");
   const rawProfChip = getFieldCI(extractedFields, "LIB_PROF", "profession", "activite");
+  const rawCProfChip = getFieldCI(extractedFields, "C_PROF", "c_prof");
+  const profPreviewInfo = resolveProfessionInfo(rawProfChip || "", rawCProfChip || "");
   const rawPrimeChip = getFieldCI(extractedFields, "PRIME_ENCAIS", "prime");
   const rawMChip = getFieldCI(extractedFields, "M");
   const rawPoliceChip = getFieldCI(extractedFields, "N_POLICE", "police");
@@ -594,7 +596,18 @@ export default function TransactionCaptureAnalyzer() {
               {/* Puces de prévisualisation en temps réel */}
               <div className="quick-preview-chips">
                 <span className="preview-chip">👤 Sociétaire: <strong>{rawNomChip || "N/A"}</strong></span>
-                <span className="preview-chip">💼 Profession: <strong>{rawProfChip || "N/A"}</strong></span>
+                <span className="preview-chip" title={profPreviewInfo.categorieLabel ? `Nomenclature RegTools : Cat. ${profPreviewInfo.categorieCode} (${profPreviewInfo.categorieLabel}) · Sous-cat. ${profPreviewInfo.sousCategorieCode}` : undefined}>
+                  💼 Profession: <strong>{rawProfChip || "N/A"}</strong>
+                  {rawProfChip && (profPreviewInfo.regToolsActivity || profPreviewInfo.humanLabel) && (
+                    profPreviewInfo.foundMapped && profPreviewInfo.regToolsActivity
+                      ? (profPreviewInfo.regToolsActivity.toLowerCase() !== String(rawProfChip).toLowerCase().trim() && (
+                          <> → <span style={{ color: 'var(--text-success)', fontWeight: 700 }}>{profPreviewInfo.regToolsActivity}</span></>
+                        ))
+                      : (profPreviewInfo.humanLabel && profPreviewInfo.humanLabel !== String(rawProfChip).toLowerCase().trim() && (
+                          <> → <span style={{ color: 'var(--text-success)', fontWeight: 700 }}>{profPreviewInfo.humanLabel}</span></>
+                        ))
+                  )}
+                </span>
                 {result?.analyse?.produit_contracte && (
                   <span className="preview-chip" style={{ borderColor: 'var(--accent-color)', background: 'rgba(59, 130, 246, 0.1)' }}>
                     📦 Produit: <strong>{result.analyse.produit_contracte}</strong>
@@ -741,7 +754,7 @@ export default function TransactionCaptureAnalyzer() {
                     value={groupeOverride}
                     onChange={(e) => handleContextOverrideChange('groupe', e.target.value)}
                   >
-                    <option value="auto">Auto (LIB_PROF)</option>
+                    <option value="auto">Auto (Statut / LIB_PROF)</option>
                     <option value="faible">G1 — Indép. / Étud. / Sans prof. (50k)</option>
                     <option value="moyen">G2 — Salarié / Fonct. (150k)</option>
                     <option value="retraite">G3 — Retraité (200k)</option>
@@ -887,7 +900,17 @@ export default function TransactionCaptureAnalyzer() {
                       </span>
                       {analyse.groupe_utilise && (
                         <span className="chip" style={{ fontSize: '0.78rem' }}>
-                          Groupe : {analyse.groupe_utilise}
+                          Statut / Groupe : {analyse.groupe_utilise}
+                        </span>
+                      )}
+                      {analyse.profession_regtools && (
+                        <span
+                          className="chip"
+                          style={{ fontSize: '0.78rem' }}
+                          title={analyse.profession_categorie_libelle ? `Cat. ${analyse.profession_categorie_code} (${analyse.profession_categorie_libelle}) · Sous-cat. ${analyse.profession_sous_categorie_code}` : undefined}
+                        >
+                          👔 Activité RegTools : {analyse.profession_regtools}
+                          {analyse.profession_categorie_code ? ` (${analyse.profession_categorie_code}.${analyse.profession_sous_categorie_code})` : ''}
                         </span>
                       )}
                     </div>

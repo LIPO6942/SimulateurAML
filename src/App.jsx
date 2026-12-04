@@ -789,7 +789,7 @@ const ResultPanel = ({ results, client, riskScore, suspicionAssessment }) => {
 };
 
 const SettingsPanel = () => {
-  const [activeTab, setActiveTab] = useState("referentiel"); // "referentiel" ou "seuils"
+  const [activeTab, setActiveTab] = useState("referentiel"); // "referentiel", "mapping" ou "seuils"
   const [seuils, setSeuils] = useState(SEUILS);
   const [modified, setModified] = useState(false);
 

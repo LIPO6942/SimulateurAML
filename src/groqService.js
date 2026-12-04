@@ -1,4 +1,4 @@
-import { checkAlert, AML_SCENARIOS, getGroupe, mapGroupeKey, detectBranchAndSystem, resolveProductInfo, generateDecisionsForScenario, formatProfessionHuman, shortProductLabel, pickHumanVariant, extractSeniorityInfo, evaluateStrongSuspicion, buildStrongSuspicionCTAFText } from './engine.js';
+import { checkAlert, AML_SCENARIOS, getGroupe, mapGroupeKey, detectBranchAndSystem, resolveProductInfo, generateDecisionsForScenario, formatProfessionHuman, shortProductLabel, pickHumanVariant, extractSeniorityInfo, evaluateStrongSuspicion, buildStrongSuspicionCTAFText, resolveProfessionInfo } from './engine.js';
 import { resolveAgencyInfo } from './agencesMapping.js';
 
 // ─── GROQ AI SERVICE — Smart-AML Decision Support ──────────────────────────
@@ -171,7 +171,7 @@ Ta mission est d'analyser une capture d'écran d'une transaction ou alerte AML (
 2. Identifier le PRODUIT CONTRACTÉ de l'assuré (déduit de N_CIE, C_PRODUIT, C_BR, LIB_CIE, ex: "Habitation Beyti (Formule Essentielle)", "Automobile Mono", etc.).
 3. Déterminer si l'alerte nécessite RÉELLEMENT une investigation ou si elle justifie une clôture sans suite (Levée de doute).
 4. Commenter IMPÉRATIVEMENT le scénario qui a réellement déclenché l'alerte (ex: si le client est flaggé sur la "Somme des capitaux assuré supérieur à (non vie)" pour 80 000 DT, justifier les 80 000 DT de capitaux assurés et NON la prime payée comme 56,976 TND).
-5. Rédiger la "Raison de clôture" pour le champ obligatoire 'Raison *' de RegTools : si le dossier nécessite une clôture sans suite (sans déclaration de soupçon), rédige UNE SEULE phrase très brève (12 à 25 mots), directe, variée et naturelle comme un analyste conformité humain qui vient d'examiner le dossier (en t'appuyant sur des faits concrets : ancienneté de la police, prime annuelle payée face aux garanties du contrat, valeur du bien ou profession). Pour tout scénario portant sur un dépassement de capitaux assurés (SCEN_01, SCEN_05, SCEN_08, SCEN_11), inclus TOUJOURS le montant de la prime payée en plus des capitaux. N'utilise JAMAIS de formules figées ou robotiques comme "Plafond de garanties (...) normal..." ou "sans anomalie LCB-FT. Clôture sans suite.". Si une investigation est requise, indique brièvement le motif d'alerte et la pièce demandée.
+5. Rédiger la "Raison de clôture" pour le champ obligatoire 'Raison *' de RegTools : si le dossier nécessite une clôture sans suite (sans déclaration de soupçon), rédige UNE SEULE phrase très brève (12 à 25 mots), directe, variée et naturelle comme un analyste conformité humain qui vient d'examiner le dossier, en intégrant une mention finale ou d'ouverture naturelle ("— rien à signaler.", "— rien à déclarer.", "Clôture pour dossier cohérent...", "— RAS."). Formate la profession de façon humaine et épurée (ex: "avocat" et jamais un libellé brut tronqué comme "avocat-huissier nota"). Pour tout scénario portant sur un dépassement de capitaux assurés (SCEN_01, SCEN_05, SCEN_08, SCEN_11), inclus TOUJOURS le montant de la prime payée en plus des capitaux. N'utilise JAMAIS de formules figées ou robotiques comme "Plafond de garanties (...) normal...". Si une investigation est requise, indique brièvement le motif d'alerte et la pièce demandée.
 6. Rédiger la "Note d'investigation" formelle pour RegTools, structurée et mentionnant le scénario déclencheur exact, le PRODUIT CONTRACTÉ et le libellé de l'agence.
 7. Renseigner le champ "motif_soupcon_goaml" : s'il n'y a pas lieu de déclarer (cas de clôture sans suite ou faux positif), afficher STRICTEMENT : "Il n'y a pas lieu de déclarer pour ce cas." accompagné d'une brève confirmation de levée de doute. Si un soupçon réel est caractérisé, rédiger l'argumentaire juridique complet pour la CTAF.
 
@@ -718,7 +718,9 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     const agenceCourt = agencyInfo.found
         ? agencyInfo.labelAvecDelegation
         : (agence ? `Agence ${agence}` : "l'agence");
-    const profNaturelle = formatProfessionHuman(prof);
+    const rawCProf = getFieldCI(rawFields, "C_PROF", "c_prof") || "";
+    const profInfo = resolveProfessionInfo(prof, rawCProf);
+    const profNaturelle = profInfo.humanLabel;
     const police = getFieldCI(rawFields, "N_POLICE", "police") || (hasFields ? "N/A" : "100117104");
     const effPol = getFieldCI(rawFields, "EFF_POL", "dateEffet") || (hasFields ? "N/A" : "13/07/2024");
     const finPol = getFieldCI(rawFields, "FIN_POL") || "";
@@ -790,6 +792,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         prenom: "",
         activite: prof,
         LIB_PROF: prof,
+        C_PROF: rawCProf,
         statutProfessionnel: getFieldCI(rawFields, "statutProfessionnel"),
         groupeOverride: groupeOverride !== "auto" ? groupeOverride : undefined,
         niveauRisque: risqueOverride === "RE" ? "RE" : "RM/RF",
@@ -1048,15 +1051,15 @@ Conduite à tenir : Maintenir le dossier au statut « Investigation » dans RegT
         const variantCtx = { police, nom, variantSeed: Number(options.variantSeed || 0) };
         raisonCloture = (statutContrat.includes("suspend") || cStatut === "2")
             ? pickHumanVariant([
-                `Régularisation d'une quittance modique (${montantFmt}, sous seuil espèces) sur ${produitCourt} pour un ${profNaturelle}.`,
-                `Encaissement de régularisation (${montantFmt}) sur ${produitCourt}, activité de ${profNaturelle} cohérente — RAS.`
+                `Clôture pour régularisation de quittance (${montantFmt}, sous seuil espèces) sur ${produitCourt} (${profNaturelle}) — rien à signaler.`,
+                `Encaissement de régularisation (${montantFmt}) sur ${produitCourt}, profil (${profNaturelle}) cohérent — rien à déclarer.`
             ], variantCtx, "NO_SCEN_SUSP")
             : pickHumanVariant([
                 senInfo && senInfo.ageYears >= 2
-                    ? `Renouvellement sur contrat ouvert depuis ${senInfo.year} (${montantFmt}, sous seuil espèces), profil ${profNaturelle} connu.`
+                    ? `Clôture pour renouvellement sur contrat ouvert depuis ${senInfo.year} (${montantFmt}, sous seuil espèces), profil (${profNaturelle}) — rien à signaler.`
                     : null,
-                `Prime de ${montantFmt} sous le seuil légal sur ${produitCourt}, cohérente avec l'activité de ${profNaturelle}.`,
-                `Règlement modique (${montantFmt}) en phase avec la situation du ${profNaturelle}, aucun indice suspect.`
+                `Prime de ${montantFmt} sous le seuil légal sur ${produitCourt}, cohérente avec le profil (${profNaturelle}) — rien à déclarer.`,
+                `Clôture sans suite : règlement modique (${montantFmt}) en phase avec la situation du client (${profNaturelle}) — RAS.`
             ], variantCtx, "NO_SCEN_OK");
 
         noteInvestigation = `1. OBJET DU CONTRÔLE & PRODUIT :
@@ -1100,8 +1103,8 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
         // Raison de clôture brève et naturelle (analyse humaine variée)
         const variantCtx = { police, nom, variantSeed: Number(options.variantSeed || 0) };
         raisonCloture = pickHumanVariant([
-            `Règlement de ${montantFmt} sur ${produitCourt} cohérent avec l'activité de ${profNaturelle} et le bien assuré (${valBienFmt}).`,
-            `Encaissement comptant (${montantFmt}) compatible avec la profession (${profNaturelle}), aucun fractionnement relevé.`
+            `Clôture pour opération conforme : règlement de ${montantFmt} sur ${produitCourt} cohérent avec le profil (${profNaturelle}) et le bien (${valBienFmt}) — rien à signaler.`,
+            `Encaissement comptant (${montantFmt}) compatible avec la profession (${profNaturelle}), aucun fractionnement — rien à déclarer.`
         ], variantCtx, "CAS2_OK");
 
         noteInvestigation = `1. OBJET DU CONTRÔLE & PRODUIT :
@@ -1250,6 +1253,13 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
             alertes_detectees: triggeredAlerts,
             scenario_utilise: triggeredAlerts[0]?.code || (scenarioOverride !== "auto" ? scenarioOverride : "AUCUN"),
             groupe_utilise: alertResults.groupeLabel,
+            profession_raw: prof,
+            profession_humaine: profNaturelle,
+            profession_regtools: profInfo.regToolsActivity || null,
+            profession_categorie_code: profInfo.categorieCode || null,
+            profession_categorie_libelle: profInfo.categorieLabel || null,
+            profession_sous_categorie_code: profInfo.sousCategorieCode || null,
+            profession_mapped_edi: profInfo.foundMapped === true,
             capital_contrat_dt: capitalAssureDinars,
             capital_regtools_dt: effectiveCapNonVie,
             est_cumul_multicontrats: estCumulMultiContrats
