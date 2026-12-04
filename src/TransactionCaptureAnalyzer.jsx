@@ -29,6 +29,7 @@ export default function TransactionCaptureAnalyzer() {
   const [error, setError] = useState(null);
   const [showFieldsEditor, setShowFieldsEditor] = useState(false);
   const [scenarioOverride, setScenarioOverride] = useState("auto");
+  const [secondaryScenarioOverride, setSecondaryScenarioOverride] = useState("none");
   const [groupeOverride, setGroupeOverride] = useState("auto");
   const [risqueOverride, setRisqueOverride] = useState("auto");
   const [montantRegToolsOverride, setMontantRegToolsOverride] = useState("");
@@ -46,11 +47,17 @@ export default function TransactionCaptureAnalyzer() {
 
   // Application de nouvelles données extraites (texte ou image)
   const applyExtractedFields = useCallback((fields, noticeMsg = null) => {
-    const nextScen = fields?.SCENARIO_REGTOOLS || "auto";
+    const multiList = String(fields?.SCENARIOS_REGTOOLS || "")
+      .split(",")
+      .map(s => s.trim())
+      .filter(Boolean);
+    const nextScen = fields?.SCENARIO_REGTOOLS || multiList[0] || "auto";
+    const nextScen2 = (multiList[1] && multiList[1] !== nextScen) ? multiList[1] : "none";
     const nextGrp = fields?.STATUT_PRO_REGTOOLS || "auto";
     const nextRisk = fields?.RISK_REGTOOLS || "auto";
     const nextMontant = fields?.MONTANT_REGTOOLS || "";
     setScenarioOverride(nextScen);
+    setSecondaryScenarioOverride(nextScen2);
     setGroupeOverride(nextGrp);
     setRisqueOverride(nextRisk);
     setMontantRegToolsOverride(nextMontant);
@@ -59,6 +66,7 @@ export default function TransactionCaptureAnalyzer() {
     setPastedText(formatFieldsToText(fields));
     const evalRes = evaluateTransactionLocally(fields, {
       scenarioOverride: nextScen,
+      secondaryScenarioOverride: nextScen2,
       groupeOverride: nextGrp,
       risqueOverride: nextRisk,
       montantRegToolsOverride: nextMontant,
@@ -265,17 +273,24 @@ export default function TransactionCaptureAnalyzer() {
     setPastedText(text);
     const parsed = parseTableText(text);
     if (parsed && Object.keys(parsed).length > 0) {
-      const nextScen = parsed.SCENARIO_REGTOOLS || scenarioOverride;
+      const multiList = String(parsed.SCENARIOS_REGTOOLS || "")
+        .split(",")
+        .map(s => s.trim())
+        .filter(Boolean);
+      const nextScen = parsed.SCENARIO_REGTOOLS || multiList[0] || scenarioOverride;
+      const nextScen2 = (multiList[1] && multiList[1] !== nextScen) ? multiList[1] : secondaryScenarioOverride;
       const nextGrp = parsed.STATUT_PRO_REGTOOLS || groupeOverride;
       const nextRisk = parsed.RISK_REGTOOLS || risqueOverride;
       const nextMontant = parsed.MONTANT_REGTOOLS || montantRegToolsOverride;
       if (parsed.SCENARIO_REGTOOLS) setScenarioOverride(parsed.SCENARIO_REGTOOLS);
+      if (multiList[1] && multiList[1] !== nextScen) setSecondaryScenarioOverride(multiList[1]);
       if (parsed.STATUT_PRO_REGTOOLS) setGroupeOverride(parsed.STATUT_PRO_REGTOOLS);
       if (parsed.RISK_REGTOOLS) setRisqueOverride(parsed.RISK_REGTOOLS);
       if (parsed.MONTANT_REGTOOLS) setMontantRegToolsOverride(parsed.MONTANT_REGTOOLS);
       setExtractedFields(parsed);
       const evalRes = evaluateTransactionLocally(parsed, {
         scenarioOverride: nextScen,
+        secondaryScenarioOverride: nextScen2,
         groupeOverride: nextGrp,
         risqueOverride: nextRisk,
         montantRegToolsOverride: nextMontant,
@@ -285,16 +300,30 @@ export default function TransactionCaptureAnalyzer() {
     }
   };
 
-  // Mise à jour immédiate lorsqu'on précise le scénario / statut / risque / cumul RegTools
+  // Mise à jour immédiate lorsqu'on précise le scénario principal / 2ème scénario / statut / risque / cumul RegTools
   const handleContextOverrideChange = (type, value) => {
+    let nextScen = scenarioOverride;
+    let nextScen2 = secondaryScenarioOverride;
+    if (type === 'scenario') {
+      nextScen = value;
+      if (value === 'NONE' || value === nextScen2) nextScen2 = 'none';
+    } else if (type === 'scenario2') {
+      nextScen2 = value;
+    }
+
     const nextOpts = {
-      scenarioOverride: type === 'scenario' ? value : scenarioOverride,
+      scenarioOverride: nextScen,
+      secondaryScenarioOverride: nextScen2,
       groupeOverride: type === 'groupe' ? value : groupeOverride,
       risqueOverride: type === 'risque' ? value : risqueOverride,
       montantRegToolsOverride: type === 'montant' ? value : montantRegToolsOverride,
       variantSeed
     };
-    if (type === 'scenario') setScenarioOverride(value);
+    if (type === 'scenario') {
+      setScenarioOverride(value);
+      if (nextScen2 !== secondaryScenarioOverride) setSecondaryScenarioOverride(nextScen2);
+    }
+    if (type === 'scenario2') setSecondaryScenarioOverride(value);
     if (type === 'groupe') setGroupeOverride(value);
     if (type === 'risque') setRisqueOverride(value);
     if (type === 'montant') setMontantRegToolsOverride(value);
@@ -310,6 +339,7 @@ export default function TransactionCaptureAnalyzer() {
     if (extractedFields && Object.keys(extractedFields).length > 0) {
       setResult(evaluateTransactionLocally(extractedFields, {
         scenarioOverride,
+        secondaryScenarioOverride,
         groupeOverride,
         risqueOverride,
         montantRegToolsOverride,
@@ -340,6 +370,7 @@ export default function TransactionCaptureAnalyzer() {
     setPastedText("");
     setExtractedFields({});
     setScenarioOverride("auto");
+    setSecondaryScenarioOverride("none");
     setGroupeOverride("auto");
     setRisqueOverride("auto");
     setMontantRegToolsOverride("");
@@ -381,9 +412,10 @@ export default function TransactionCaptureAnalyzer() {
         if (nextFields.RISK_REGTOOLS && risqueOverride === "auto") setRisqueOverride(nextFields.RISK_REGTOOLS);
         if (nextFields.MONTANT_REGTOOLS && !montantRegToolsOverride) setMontantRegToolsOverride(nextFields.MONTANT_REGTOOLS);
 
-        if (scenarioOverride !== "auto" || groupeOverride !== "auto" || risqueOverride !== "auto" || montantRegToolsOverride) {
+        if (scenarioOverride !== "auto" || secondaryScenarioOverride !== "none" || groupeOverride !== "auto" || risqueOverride !== "auto" || montantRegToolsOverride) {
           setResult(evaluateTransactionLocally(nextFields, {
             scenarioOverride: imgScen,
+            secondaryScenarioOverride,
             groupeOverride: imgGrp,
             risqueOverride: imgRisk,
             montantRegToolsOverride: imgMontant
@@ -395,6 +427,7 @@ export default function TransactionCaptureAnalyzer() {
         setLoadingStep("Évaluation experte LCB-FT en cours...");
         const aiResult = await evaluateTransactionDataWithGroq(extractedFields, {
           scenarioOverride,
+          secondaryScenarioOverride,
           groupeOverride,
           risqueOverride,
           montantRegToolsOverride
@@ -406,6 +439,7 @@ export default function TransactionCaptureAnalyzer() {
       setError(`Notice IA : ${err.message}. Résultat calculé via le moteur réglementaire interne.`);
       const localResult = evaluateTransactionLocally(extractedFields, {
         scenarioOverride,
+        secondaryScenarioOverride,
         groupeOverride,
         risqueOverride,
         montantRegToolsOverride
@@ -422,6 +456,7 @@ export default function TransactionCaptureAnalyzer() {
     setError(null);
     const localResult = evaluateTransactionLocally(extractedFields, {
       scenarioOverride,
+      secondaryScenarioOverride,
       groupeOverride,
       risqueOverride,
       montantRegToolsOverride,
@@ -601,11 +636,11 @@ export default function TransactionCaptureAnalyzer() {
                   {rawProfChip && (profPreviewInfo.regToolsActivity || profPreviewInfo.humanLabel) && (
                     profPreviewInfo.foundMapped && profPreviewInfo.regToolsActivity
                       ? (profPreviewInfo.regToolsActivity.toLowerCase() !== String(rawProfChip).toLowerCase().trim() && (
-                          <> → <span style={{ color: 'var(--text-success)', fontWeight: 700 }}>{profPreviewInfo.regToolsActivity}</span></>
-                        ))
+                        <> → <span style={{ color: 'var(--text-success)', fontWeight: 700 }}>{profPreviewInfo.regToolsActivity}</span></>
+                      ))
                       : (profPreviewInfo.humanLabel && profPreviewInfo.humanLabel !== String(rawProfChip).toLowerCase().trim() && (
-                          <> → <span style={{ color: 'var(--text-success)', fontWeight: 700 }}>{profPreviewInfo.humanLabel}</span></>
-                        ))
+                        <> → <span style={{ color: 'var(--text-success)', fontWeight: 700 }}>{profPreviewInfo.humanLabel}</span></>
+                      ))
                   )}
                 </span>
                 {result?.analyse?.produit_contracte && (
@@ -725,7 +760,7 @@ export default function TransactionCaptureAnalyzer() {
                 🎯 Contexte de l'alerte RegTools
               </div>
               <div className="fld" style={{ gap: 4 }}>
-                <label style={{ fontSize: '0.76rem' }}>Scénario déclenché dans RegTools</label>
+                <label style={{ fontSize: '0.76rem' }}>Scénario principal déclenché dans RegTools</label>
                 <select
                   className="fld-inp"
                   style={{ fontSize: '0.82rem', padding: '6px 8px' }}
@@ -743,6 +778,23 @@ export default function TransactionCaptureAnalyzer() {
                     </option>
                   ))}
                   <option value="NONE">Aucun scénario (contrôle espèces seul)</option>
+                </select>
+              </div>
+              <div className="fld" style={{ gap: 4 }}>
+                <label style={{ fontSize: '0.76rem' }}>2ème scénario simultané (si double alerte)</label>
+                <select
+                  className="fld-inp"
+                  style={{ fontSize: '0.82rem', padding: '6px 8px' }}
+                  value={secondaryScenarioOverride}
+                  disabled={scenarioOverride === "NONE"}
+                  onChange={(e) => handleContextOverrideChange('scenario2', e.target.value)}
+                >
+                  <option value="none">— Aucun (un seul scénario) —</option>
+                  {AML_SCENARIOS.filter(sc => sc.code !== scenarioOverride).map(sc => (
+                    <option key={sc.code} value={sc.code}>
+                      + {sc.code} — {sc.description}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -878,26 +930,44 @@ export default function TransactionCaptureAnalyzer() {
             </div>
           )}
 
-          {/* SCÉNARIO CAPTÉ & SÉLECTEUR INTERACTIF POUR ADAPTER LE COMMENTAIRE */}
+          {/* SCÉNARIO(S) CAPTÉ(S) & SÉLECTEUR INTERACTIF MULTI-SCÉNARIOS */}
           {(() => {
             const detectedCode = analyse.scenario_utilise && analyse.scenario_utilise !== "AUCUN"
               ? analyse.scenario_utilise
               : (analyse.alertes_detectees?.[0]?.code || "NONE");
+            const activeAlerts = analyse.alertes_detectees || [];
             const activeCode = scenarioOverride !== "auto" ? scenarioOverride : detectedCode;
             const activeScenario = AML_SCENARIOS.find(s => s.code === activeCode);
-            const isManual = scenarioOverride !== "auto";
+            const isManual = scenarioOverride !== "auto" || secondaryScenarioOverride !== "none";
+            const isMulti = activeAlerts.length >= 2;
 
             return (
-              <div className="card anim-up" style={{ marginBottom: 16, borderLeft: `4px solid ${isManual ? 'var(--text-accent)' : 'var(--text-warning)'}` }}>
+              <div className="card anim-up" style={{ marginBottom: 16, borderLeft: `4px solid ${isMulti ? '#f59e0b' : isManual ? 'var(--text-accent)' : 'var(--text-warning)'}` }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                   <div style={{ flex: '1 1 320px' }}>
                     <div style={{ fontSize: '0.76rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', marginBottom: 4 }}>
-                      {isManual ? "✏️ Scénario sélectionné manuellement" : "🔍 Scénario capté automatiquement"}
+                      {isMulti
+                        ? `⚡ Double alerte RegTools (${activeAlerts.length} scénarios simultanés)`
+                        : isManual
+                          ? "✏️ Scénario sélectionné manuellement"
+                          : "🔍 Scénario capté automatiquement"}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span className={`chip ${activeScenario ? (activeScenario.gravite === 'critique' ? 'c-red' : 'c-ora') : 'c-grn'}`} style={{ padding: '5px 10px', fontSize: '0.86rem', fontWeight: 700 }}>
-                        {activeScenario ? `${activeScenario.code} — ${activeScenario.description}` : "Aucun scénario — Contrôle espèces sous seuil (< 5 000 DT)"}
-                      </span>
+                      {activeAlerts.length > 0 ? (
+                        activeAlerts.map(al => (
+                          <span
+                            key={al.id || al.code}
+                            className={`chip ${al.gravite === 'critique' ? 'c-red' : 'c-ora'}`}
+                            style={{ padding: '5px 10px', fontSize: '0.84rem', fontWeight: 700 }}
+                          >
+                            {al.code} — {al.label}
+                          </span>
+                        ))
+                      ) : (
+                        <span className={`chip ${activeScenario ? (activeScenario.gravite === 'critique' ? 'c-red' : 'c-ora') : 'c-grn'}`} style={{ padding: '5px 10px', fontSize: '0.86rem', fontWeight: 700 }}>
+                          {activeScenario ? `${activeScenario.code} — ${activeScenario.description}` : "Aucun scénario — Contrôle espèces sous seuil (< 5 000 DT)"}
+                        </span>
+                      )}
                       {analyse.groupe_utilise && (
                         <span className="chip" style={{ fontSize: '0.78rem' }}>
                           Statut / Groupe : {analyse.groupe_utilise}
@@ -917,9 +987,9 @@ export default function TransactionCaptureAnalyzer() {
                   </div>
 
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', flex: '1 1 340px', justifyContent: 'flex-end' }}>
-                    <div className="fld" style={{ gap: 2, minWidth: 240 }}>
+                    <div className="fld" style={{ gap: 2, minWidth: 215 }}>
                       <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                        Pas le bon scénario ? Changer ici (adapte les textes) :
+                        Scénario 1 (adapte les textes) :
                       </label>
                       <select
                         className="fld-inp"
@@ -928,7 +998,7 @@ export default function TransactionCaptureAnalyzer() {
                         onChange={(e) => handleContextOverrideChange('scenario', e.target.value)}
                       >
                         <option value="auto">
-                          {isManual
+                          {scenarioOverride !== "auto"
                             ? "⚡ Revenir à la détection automatique"
                             : `⚡ Auto (${detectedCode !== "NONE" ? detectedCode : "Sous seuil espèces"})`}
                         </option>
@@ -938,6 +1008,25 @@ export default function TransactionCaptureAnalyzer() {
                           </option>
                         ))}
                         <option value="NONE">Aucun scénario (contrôle espèces sous seuil)</option>
+                      </select>
+                    </div>
+                    <div className="fld" style={{ gap: 2, minWidth: 205 }}>
+                      <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                        + 2ème scénario simultané :
+                      </label>
+                      <select
+                        className="fld-inp"
+                        style={{ fontSize: '0.82rem', padding: '6px 8px' }}
+                        value={secondaryScenarioOverride}
+                        disabled={scenarioOverride === "NONE"}
+                        onChange={(e) => handleContextOverrideChange('scenario2', e.target.value)}
+                      >
+                        <option value="none">— Aucun (1 seul scénario) —</option>
+                        {AML_SCENARIOS.filter(sc => sc.code !== scenarioOverride).map(sc => (
+                          <option key={sc.code} value={sc.code}>
+                            + {sc.code} — {sc.description}
+                          </option>
+                        ))}
                       </select>
                     </div>
                     <div className="fld" style={{ gap: 2, minWidth: 165 }}>
@@ -979,28 +1068,20 @@ export default function TransactionCaptureAnalyzer() {
                   </div>
                 )}
 
-                {analyse.alertes_detectees?.length > 1 && (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border-color)', alignItems: 'center' }}>
-                    <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginRight: 4 }}>
-                      Autres scénarios détectés (cliquer pour basculer) :
+                {activeAlerts.length > 1 && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border-color)', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+                      ✅ La Raison et la Note d'investigation synthétisent conjointement ces {activeAlerts.length} scénarios ({activeAlerts.map(a => `${a.code} : ${a.valeurs}`).join(" · ")}).
                     </span>
-                    {analyse.alertes_detectees.map(a => (
+                    {secondaryScenarioOverride !== "none" && (
                       <button
-                        key={a.id || a.code}
                         type="button"
-                        onClick={() => handleContextOverrideChange('scenario', a.code)}
-                        className={`chip ${a.gravite === 'critique' ? 'c-red' : 'c-ora'}`}
-                        style={{
-                          cursor: 'pointer',
-                          border: activeCode === a.code ? '2px solid var(--text-accent)' : '1px solid transparent',
-                          fontWeight: activeCode === a.code ? 700 : 500,
-                          padding: '4px 10px',
-                          fontSize: '0.8rem'
-                        }}
+                        className="btn-sec btn-sm"
+                        onClick={() => handleContextOverrideChange('scenario2', 'none')}
                       >
-                        {a.code} — {a.label}
+                        ✕ Retirer le 2ème scénario ({secondaryScenarioOverride})
                       </button>
-                    ))}
+                    )}
                   </div>
                 )}
               </div>
