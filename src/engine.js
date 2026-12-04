@@ -230,15 +230,19 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
     : (rawAgence ? `Agence ${rawAgence}` : "Agence Principale");
   const primeDinars = Number(client.prime || 0);
   const primeFmt = client.primeFmt || (primeDinars > 0
-    ? `${primeDinars.toLocaleString('fr-TN', { minimumFractionDigits: primeDinars % 1 !== 0 ? 3 : 0, maximumFractionDigits: 3 })} DT`
+    ? `${primeDinars.toLocaleString('fr-FR', { useGrouping: 'always', minimumFractionDigits: primeDinars % 1 !== 0 ? 3 : 0, maximumFractionDigits: 3 })} DT`
     : null);
   const effPol = client.effPol || client.EFF_POL || client.dateSouscription || "";
   const anciennete = extractSeniorityInfo(effPol);
 
   const profInfo = resolveProfessionInfo(profession, client.C_PROF || "");
+  const profKyc = (profInfo.regToolsActivity && normalizeProfessionKey(profInfo.regToolsActivity) !== normalizeProfessionKey(profession))
+    ? `${profInfo.regToolsActivity} (${profession})`
+    : profession;
   const data = {
     nom,
     profession,
+    professionKyc: profKyc,
     profNaturelle: profInfo.humanLabel,
     profRegTools: profInfo.regToolsActivity || profession,
     risque,
@@ -256,7 +260,7 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
     pays: client.pays || "Tunisie",
     valeurFmt: matchInfo.valeurFmt || `${matchInfo.valeur} TND`,
     valeurBienDinars: Number(client.valeurBien || 0),
-    valeurBienFmt: client.valeurBien ? `${client.valeurBien.toLocaleString('fr-TN')} TND` : null,
+    valeurBienFmt: client.valeurBien ? `${Number(client.valeurBien).toLocaleString('fr-FR', { useGrouping: 'always' })} TND` : null,
     primeDinars,
     primeFmt,
     effPol,
@@ -807,16 +811,16 @@ export function checkAlert(profile = {}) {
     const isTrigger = sourceSys.includes("auto") || sourceSys.includes("irds") || isNonVieIrds || profile.typeOperation === "souscription" || profile.typeOperation === "prime" || !sourceSys;
     const rule = scen.sousRegles.find(r => r.groupe === groupeKey && r.risqueEleve === isRisqueEleve) || scen.sousRegles[2];
     const isAlert = isTrigger && (primeNonVie > rule.seuilDT || primeNonVie > rule.seuilMillimes);
-    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeur: primeNonVie, valeurFmt: `${primeNonVie.toLocaleString('fr-TN')} DT`, rule }, profile) : null;
+    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeur: primeNonVie, valeurFmt: `${primeNonVie.toLocaleString('fr-FR', { useGrouping: 'always', minimumFractionDigits: primeNonVie % 1 !== 0 ? 3 : 0, maximumFractionDigits: 3 })} DT`, rule }, profile) : null;
 
     indicators.push({
       id: scen.id,
       code: scen.code,
       label: scen.description,
       alerte: isAlert,
-      regle: `Seuil ${rule.seuilDT.toLocaleString('fr-TN')} DT (${rule.label})`,
-      valeurs: `${primeNonVie.toLocaleString('fr-TN')} DT`,
-      seuil: `${rule.seuilDT.toLocaleString('fr-TN')} DT`,
+      regle: `Seuil ${rule.seuilDT.toLocaleString('fr-FR', { useGrouping: 'always' })} DT (${rule.label})`,
+      valeurs: `${primeNonVie.toLocaleString('fr-FR', { useGrouping: 'always', minimumFractionDigits: primeNonVie % 1 !== 0 ? 3 : 0, maximumFractionDigits: 3 })} DT`,
+      seuil: `${rule.seuilDT.toLocaleString('fr-FR', { useGrouping: 'always' })} DT`,
       gravite: scen.gravite,
       branche: scen.branche,
       sousRegleDeclenchee: isAlert ? rule : null,

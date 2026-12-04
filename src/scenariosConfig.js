@@ -112,7 +112,7 @@ export const AML_SCENARIOS = [
       ], data, "SCEN_01_GEN");
     },
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Examen sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}${data.quittance ? `, Quittance n°${data.quittance}` : ''}, ${data.agence}).\n2. DÉCLENCHEUR : Somme des capitaux assurés Non-Vie (${data.valeurFmt}${data.capitalContratFmt && data.estCumulMultiContrats ? `, dont ${data.capitalContratFmt} sur cette police` : ''}) ${data.depasseSeuil === false ? 'contrôlée au regard du' : 'excédant le'} seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT pour la catégorie ${rule.label}.\n3. ANALYSE KYC : Sociétaire ${data.nom} (${data.profession}), risque ${data.risque}.\n4. POINTS DE CONTRÔLE : Contrôle de la réalité du bien assuré et adéquation des garanties au titre du produit ${data.produit}. Aucune anomalie LCB-FT.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Examen sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}${data.quittance ? `, Quittance n°${data.quittance}` : ''}, ${data.agence}).\n2. DÉCLENCHEUR : Somme des capitaux assurés Non-Vie (${data.valeurFmt}${data.capitalContratFmt && data.estCumulMultiContrats ? `, dont ${data.capitalContratFmt} sur cette police` : ''}) ${data.depasseSeuil === false ? 'contrôlée au regard du' : 'excédant le'} seuil de ${rule.seuilDT.toLocaleString('fr-FR', { useGrouping: 'always' })} DT pour la catégorie ${rule.label}.\n3. ANALYSE KYC : Sociétaire ${data.nom} (${data.professionKyc || data.profession}), risque ${data.risque}.\n4. POINTS DE CONTRÔLE : Contrôle de la réalité du bien assuré et adéquation des garanties au titre du produit ${data.produit}. Aucune anomalie LCB-FT.`
   },
   {
     id: 2,
@@ -139,13 +139,34 @@ export const AML_SCENARIOS = [
       { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 6000000, seuilDT: 6000, label: "G4 - Risque Normal/Modéré" },
       { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 3000000, seuilDT: 3000, label: "G4 - Risque Élevé" },
     ],
-    motifClotureTemplate: (data) => pickPhrase([
-      `Clôture pour opération régulière : prime (${data.valeurFmt}) en adéquation avec le tarif du ${data.produitCourt} et le profil (${data.profNaturelle}) — rien à signaler.`,
-      `Cotisation (${data.valeurFmt}) cohérente avec le risque couvert et la situation du client (${data.profNaturelle}) — rien à déclarer.`,
-      `Clôture sans suite : prime (${data.valeurFmt}) justifiée par les garanties du ${data.produitCourt}, profil (${data.profNaturelle}) conforme — RAS.`
-    ], data, "SCEN_02"),
+    motifClotureTemplate: (data) => {
+      const hasBien = data.valeurBienFmt && data.valeurBienDinars > 0;
+      const hasSeniority = data.anciennete && data.anciennete.ageYears >= 2;
+      if (data.codeBranche === "A") {
+        return pickPhrase([
+          hasBien
+            ? `Clôture pour prime Auto cohérente (${data.valeurFmt}) au regard de la valeur assurée du véhicule (${data.valeurBienFmt}) et du profil (${data.profNaturelle}) — rien à signaler.`
+            : `Clôture pour prime Auto régulière (${data.valeurFmt}) compatible avec la formule souscrite et le profil (${data.profNaturelle}) — rien à signaler.`,
+          hasBien
+            ? `Cotisation Auto (${data.valeurFmt}) en rapport avec le capital du véhicule (${data.valeurBienFmt}) et la situation du client (${data.profNaturelle}) — rien à déclarer.`
+            : `Cotisation de ${data.valeurFmt} sur ce ${data.produitCourt} en phase avec le tarif et l'activité du client (${data.profNaturelle}) — rien à déclarer.`,
+          hasSeniority && hasBien
+            ? `Clôture sans suite : prime (${data.valeurFmt}) sur contrat auto suivi depuis ${data.anciennete.year} cohérente avec le véhicule (${data.valeurBienFmt}) et le profil (${data.profNaturelle}) — RAS.`
+            : hasBien
+              ? `Clôture sans suite : tarif Auto (${data.valeurFmt}) adapté à la valeur du véhicule (${data.valeurBienFmt}) et au profil (${data.profNaturelle}) — RAS.`
+              : `Clôture sans suite : prime (${data.valeurFmt}) conforme au contrat auto souscrit par ce client (${data.profNaturelle}) — RAS.`
+        ], data, "SCEN_02_AUTO");
+      }
+      return pickPhrase([
+        hasBien
+          ? `Clôture pour opération régulière : prime (${data.valeurFmt}) cohérente avec le bien garanti (${data.valeurBienFmt}) et le profil (${data.profNaturelle}) — rien à signaler.`
+          : `Clôture pour opération régulière : prime (${data.valeurFmt}) en adéquation avec le tarif du ${data.produitCourt} et le profil (${data.profNaturelle}) — rien à signaler.`,
+        `Cotisation (${data.valeurFmt}) cohérente avec le risque couvert sur ce ${data.produitCourt} et la situation du client (${data.profNaturelle}) — rien à déclarer.`,
+        `Clôture sans suite : prime (${data.valeurFmt}) justifiée par le tarif du ${data.produitCourt}, profil (${data.profNaturelle}) conforme — RAS.`
+      ], data, "SCEN_02");
+    },
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Quittance émise sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}${data.quittance ? `, Quittance n°${data.quittance}` : ''}, ${data.agence}).\n2. DÉCLENCHEUR : Prime Non-Vie de ${data.valeurFmt} ${data.depasseSeuil === false ? 'analysée au regard du' : 'excédant le'} seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. ANALYSE KYC : Cohérence des revenus déclarés (${data.profession}) avec le paiement de la prime pour le produit ${data.produit}. Mode d'encaissement régulier.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Quittance émise sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}${data.quittance ? `, Quittance n°${data.quittance}` : ''}, ${data.agence}).\n2. DÉCLENCHEUR : Prime Non-Vie de ${data.valeurFmt} ${data.depasseSeuil === false ? 'analysée au regard du' : 'excédant le'} seuil de ${rule.seuilDT.toLocaleString('fr-FR', { useGrouping: 'always' })} DT.\n3. ANALYSE KYC : Cohérence des revenus déclarés (${data.professionKyc || data.profession}) avec le paiement de la prime pour le produit ${data.produit}${data.valeurBienFmt && data.valeurBienDinars > 0 ? ` (valeur déclarée : ${data.valeurBienFmt})` : ''}. Mode d'encaissement régulier.`
   },
   {
     id: 3,
@@ -167,7 +188,7 @@ export const AML_SCENARIOS = [
       { id: 1, groupe: "groupe1", risqueEleve: false, seuilMillimes: 20000000, seuilDT: 20000, label: "G1 - Risque Normal/Modéré" },
       { id: 2, groupe: "groupe1", risqueEleve: true, seuilMillimes: 10000000, seuilDT: 10000, label: "G1 - Risque Élevé" },
       { id: 3, groupe: "groupe2", risqueEleve: false, seuilMillimes: 30000000, seuilDT: 30000, label: "G2 - Risque Normal/Modéré" },
-      { id: 4, groupe: "groupe2", risqueEleve: true, seuilMillimes: 15000000, seuilDT: 150000, label: "G2 - Risque Élevé" },
+      { id: 4, groupe: "groupe2", risqueEleve: true, seuilMillimes: 15000000, seuilDT: 15000, label: "G2 - Risque Élevé" },
       { id: 5, groupe: "groupe3", risqueEleve: false, seuilMillimes: 50000000, seuilDT: 50000, label: "G3 - Risque Normal/Modéré" },
       { id: 6, groupe: "groupe3", risqueEleve: true, seuilMillimes: 30000000, seuilDT: 30000, label: "G3 - Risque Élevé" },
       { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 100000000, seuilDT: 100000, label: "G4 - Risque Normal/Modéré" },
@@ -375,7 +396,7 @@ export const AML_SCENARIOS = [
       `Clôture sans suite : versement espèces (${data.valeurFmt}) cohérent avec les flux du client (${data.profNaturelle}) — RAS.`
     ], data, "SCEN_10"),
     noteInvestigationTemplate: (data) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Encaissement au comptant sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Paiement en liquidités de ${data.valeurFmt} (seuil légal 5 000 DT - Loi 2015-26).\n3. CONTRÔLE : Justification des espèces, cohérence avec la profession ${data.profession} et proportionnalité de la prime pour le produit ${data.produit}.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Encaissement au comptant sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Paiement en liquidités de ${data.valeurFmt} (seuil légal 5 000 DT - Loi 2015-26).\n3. CONTRÔLE : Justification des espèces, cohérence avec la profession ${data.professionKyc || data.profession} et proportionnalité de la prime pour le produit ${data.produit}.`
   },
   {
     id: 11,

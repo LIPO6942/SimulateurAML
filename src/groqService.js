@@ -1,4 +1,4 @@
-import { checkAlert, AML_SCENARIOS, getGroupe, mapGroupeKey, detectBranchAndSystem, resolveProductInfo, generateDecisionsForScenario, formatProfessionHuman, shortProductLabel, pickHumanVariant, extractSeniorityInfo, evaluateStrongSuspicion, buildStrongSuspicionCTAFText, resolveProfessionInfo } from './engine.js';
+import { checkAlert, AML_SCENARIOS, getGroupe, mapGroupeKey, detectBranchAndSystem, resolveProductInfo, generateDecisionsForScenario, formatProfessionHuman, shortProductLabel, pickHumanVariant, extractSeniorityInfo, evaluateStrongSuspicion, buildStrongSuspicionCTAFText, resolveProfessionInfo, normalizeProfessionKey } from './engine.js';
 import { resolveAgencyInfo } from './agencesMapping.js';
 
 // ─── GROQ AI SERVICE — Smart-AML Decision Support ──────────────────────────
@@ -721,6 +721,9 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     const rawCProf = getFieldCI(rawFields, "C_PROF", "c_prof") || "";
     const profInfo = resolveProfessionInfo(prof, rawCProf);
     const profNaturelle = profInfo.humanLabel;
+    const profKycDisplay = (profInfo.regToolsActivity && normalizeProfessionKey(profInfo.regToolsActivity) !== normalizeProfessionKey(prof))
+        ? `${profInfo.regToolsActivity} (${prof})`
+        : prof;
     const police = getFieldCI(rawFields, "N_POLICE", "police") || (hasFields ? "N/A" : "100117104");
     const effPol = getFieldCI(rawFields, "EFF_POL", "dateEffet") || (hasFields ? "N/A" : "13/07/2024");
     const finPol = getFieldCI(rawFields, "FIN_POL") || "";
@@ -739,7 +742,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     // Traitement du montant (millimes vs Dinars)
     const rawPrimeEncais = normFields.PRIME_ENCAIS ?? getFieldCI(rawFields, "montant");
     const montantDinars = parseMontantTnd(rawPrimeEncais, hasFields ? 0 : 70.416);
-    const montantFmt = montantDinars.toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + " TND";
+    const montantFmt = montantDinars.toLocaleString('fr-FR', { useGrouping: 'always', minimumFractionDigits: 3, maximumFractionDigits: 3 }) + " TND";
     const montantMillimesStr = rawPrimeEncais ? ` (${rawPrimeEncais} millimes)` : "";
 
     // Valeur déclarée (véhicule / bien)
@@ -747,7 +750,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         ? normFields.VAL_VENTE
         : normFields.VAL_NEUF;
     const valBienDinars = parseMontantTnd(rawValBien, hasFields ? 0 : 20000);
-    const valBienFmt = valBienDinars.toLocaleString('fr-TN') + " TND";
+    const valBienFmt = valBienDinars.toLocaleString('fr-FR', { useGrouping: 'always' }) + " TND";
 
     // Mode d'encaissement (M = 1 => Espèces)
     const mVal = String(normFields.M ?? "1").trim();
@@ -964,7 +967,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         points = [
             `🔴 Niveau 3 — Soupçon fort caractérisé (${suspicionAssessment.motifs.length} critère${suspicionAssessment.motifs.length > 1 ? "s" : ""} cumulatif${suspicionAssessment.motifs.length > 1 ? "s" : ""}) : Déclaration de Soupçon CTAF recommandée.`,
             ...suspicionAssessment.motifs.map(m => `Critère de soupçon fort : ${m}.`),
-            `Sociétaire : ${titre} ${nom} (${prof}, risque ${risqueOverride === "RE" ? "RE" : "RM/RF"}) · Agence : ${agencyInfo.displayWithCode}.`,
+            `Sociétaire : ${titre} ${nom} (${profKycDisplay}, risque ${risqueOverride === "RE" ? "RE" : "RM/RF"}) · Agence : ${agencyInfo.displayWithCode}.`,
             `Opération : ${productInfo.nomProduit} — prime de ${montantFmt} réglée en ${mode}${capitalAssureDinars > 0 ? `, capital garanti ${capitalAssureDinars.toLocaleString('fr-TN')} DT` : ""}.`
         ];
         raisonCloture = `NE PAS CLÔTURER — Convergence d'indices graves (${suspicionAssessment.motifs[0]}). Escalade conformité & DS CTAF recommandée (${agenceCourt}).`;
@@ -1010,7 +1013,7 @@ Alerte sur la quittance n°${quittance} du contrat ${productInfo.libelleComplet}
 
 2. ANALYSE DU PROFIL CLIENT & KYC :
 - Sociétaire : ${titre} ${nom} (CIN: ${cin}, Risque : ${risqueOverride === "RE" ? "Risque Élevé (RE)" : "RM/RF"}).
-- Profession enregistrée : ${prof}.
+- Profession enregistrée : ${profKycDisplay}.
 
 3. MOTIFS D'INVESTIGATION & PIÈCES À RECUEILLIR :
 ${motifsNiv2.map(m => `- ${m}`).join("\n")}
@@ -1067,7 +1070,7 @@ Examen du contrôle RegTools sur la quittance n°${quittance} relative au contra
 
 2. ANALYSE KYC & PROFIL SOCIO-PROFESSIONNEL :
 - Sociétaire : ${titre} ${nom} (CIN: ${cin}${rawFields.V_CIN ? ', ' + rawFields.V_CIN : ''}, né le ${rawFields.DT_NAISS || 'N/A'}).
-- Profession enregistrée : ${prof} (Code profession : ${rawFields.C_PROF || '55'}).
+- Profession enregistrée : ${profKycDisplay} (Code profession : ${rawFields.C_PROF || '55'}).
 - Risque client : Risque Faible. L'activité déclarée génère régulièrement des encaissements en espèces usuels.
 
 3. CONTRÔLE DU PRODUIT & RESPECT DES SEUILS :
@@ -1112,7 +1115,7 @@ Examen de l'alerte "Paiement en espèce" déclenchée sur la quittance n°${quit
 
 2. ANALYSE KYC ET PROFIL SOCIO-ÉCONOMIQUE :
 - Sociétaire : ${titre} ${nom} (CIN: ${cin}${rawFields.V_CIN ? ', ' + rawFields.V_CIN : ''}).
-- Activité professionnelle : ${prof} (Code profession : ${rawFields.C_PROF || '36'}).
+- Activité professionnelle : ${profKycDisplay} (Code profession : ${rawFields.C_PROF || '36'}).
 - Risque client : Risque Faible.
 Le sociétaire dispose d'une assise financière régulière et documentée compatible avec les primes acquittées.
 
