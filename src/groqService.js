@@ -1,4 +1,4 @@
-import { checkAlert, AML_SCENARIOS, getGroupe, mapGroupeKey, detectBranchAndSystem, resolveProductInfo, generateDecisionsForScenario, formatProfessionHuman, shortProductLabel, pickHumanVariant, extractSeniorityInfo, evaluateStrongSuspicion, buildStrongSuspicionCTAFText, resolveProfessionInfo, normalizeProfessionKey } from './engine.js';
+import { checkAlert, AML_SCENARIOS, getGroupe, mapGroupeKey, detectBranchAndSystem, resolveProductInfo, generateDecisionsForScenario, formatProfessionHuman, shortProductLabel, pickHumanVariant, extractSeniorityInfo, evaluateStrongSuspicion, buildStrongSuspicionCTAFText, resolveProfessionInfo, normalizeProfessionKey, formatAmountTN } from './engine.js';
 import { resolveAgencyInfo } from './agencesMapping.js';
 
 // ─── GROQ AI SERVICE — Smart-AML Decision Support ──────────────────────────
@@ -171,7 +171,7 @@ Ta mission est d'analyser une capture d'écran d'une transaction ou alerte AML (
 2. Identifier le PRODUIT CONTRACTÉ de l'assuré (déduit de N_CIE, C_PRODUIT, C_BR, LIB_CIE, ex: "Habitation Beyti (Formule Essentielle)", "Automobile Mono", etc.).
 3. Déterminer si l'alerte nécessite RÉELLEMENT une investigation ou si elle justifie une clôture sans suite (Levée de doute).
 4. Commenter IMPÉRATIVEMENT le scénario qui a réellement déclenché l'alerte (ex: si le client est flaggé sur la "Somme des capitaux assuré supérieur à (non vie)" pour 80 000 DT, justifier les 80 000 DT de capitaux assurés et NON la prime payée comme 56,976 TND).
-5. Rédiger la "Raison de clôture" pour le champ obligatoire 'Raison *' de RegTools : si le dossier nécessite une clôture sans suite (sans déclaration de soupçon), rédige UNE SEULE phrase très brève (12 à 25 mots), directe, variée et naturelle comme un analyste conformité humain qui vient d'examiner le dossier, en intégrant une mention finale ou d'ouverture naturelle ("— rien à signaler.", "— rien à déclarer.", "Clôture pour dossier cohérent...", "— RAS."). Formate la profession de façon humaine et épurée (ex: "avocat" et jamais un libellé brut tronqué comme "avocat-huissier nota"). Pour tout scénario portant sur un dépassement de capitaux assurés (SCEN_01, SCEN_05, SCEN_08, SCEN_11), inclus TOUJOURS le montant de la prime payée en plus des capitaux. Pour les produits liés à l'habitation (Beyti / code branche B / IMMAT MAISON), ne mentionne JAMAIS VAL_VENTE (valeur de vente) dans la raison de clôture. N'utilise JAMAIS de formules figées ou robotiques comme "Plafond de garanties (...) normal...". Si une investigation est requise, indique brièvement le motif d'alerte et la pièce demandée.
+5. Rédiger la "Raison de clôture" pour le champ obligatoire 'Raison *' de RegTools : si le dossier nécessite une clôture sans suite (sans déclaration de soupçon), rédige UNE SEULE phrase très brève (12 à 25 mots), directe, variée et naturelle comme un analyste conformité humain qui vient d'examiner le dossier, en terminant naturellement par un point-virgule ou une virgule (ex: "; rien à signaler.", "; rien à déclarer.", "; RAS.", ou "Clôture pour dossier cohérent..."). N'utilise JAMAIS de tiret long (—). Formate la profession de façon humaine et épurée (ex: "avocat" et jamais un libellé brut tronqué comme "avocat-huissier nota"). Pour tout scénario portant sur un dépassement de capitaux assurés (SCEN_01, SCEN_05, SCEN_08, SCEN_11), inclus TOUJOURS le montant de la prime payée en plus des capitaux. Pour les produits liés à l'habitation (Beyti / code branche B / IMMAT MAISON), ne mentionne JAMAIS VAL_VENTE (valeur de vente) dans la raison de clôture. N'utilise JAMAIS de formules figées ou robotiques comme "Plafond de garanties (...) normal...". Si une investigation est requise, indique brièvement le motif d'alerte et la pièce demandée.
 6. Rédiger la "Note d'investigation" formelle pour RegTools, structurée et mentionnant le scénario déclencheur exact, le PRODUIT CONTRACTÉ et le libellé de l'agence.
 7. Renseigner le champ "motif_soupcon_goaml" : s'il n'y a pas lieu de déclarer (cas de clôture sans suite ou faux positif), afficher STRICTEMENT : "Il n'y a pas lieu de déclarer pour ce cas." accompagné d'une brève confirmation de levée de doute. Si un soupçon réel est caractérisé, rédiger l'argumentaire juridique complet pour la CTAF.
 
@@ -382,7 +382,7 @@ ${JSON.stringify(data, null, 2)}${agencyHint}${scenOpt}${grpOpt}${montantOpt}
 
 En te basant sur la réglementation tunisienne (Loi 2015-26, Règlements CGA, seuils des 13 scénarios dont Scénario 01 capitaux Non-Vie et Scénario 10 espèces > 5 000 DT) :
 1. Détermine le scénario exact déclenché (ne te focalise pas sur une petite prime si l'alerte porte sur les capitaux assurés MAX_CAP) et si l'alerte peut être clôturée sans suite.
-2. Pour "raison_cloture_regtools" : si clôture sans déclaration de soupçon, rédige UNE SEULE phrase très brève, naturelle et directe comme un analyste humain, portant sur le vrai déclencheur — et si le scénario porte sur les capitaux assurés dépassant un seuil (SCEN_01, SCEN_05, SCEN_08, SCEN_11), inclus impérativement aussi la prime payée (pas de texte robotique).
+2. Pour "raison_cloture_regtools" : si clôture sans déclaration de soupçon, rédige UNE SEULE phrase très brève, naturelle et directe comme un analyste humain (avec des virgules ou points-virgules, sans tiret long), portant sur le vrai déclencheur, et si le scénario porte sur les capitaux assurés dépassant un seuil (SCEN_01, SCEN_05, SCEN_08, SCEN_11), inclus impérativement aussi la prime payée (pas de texte robotique).
 3. Rédige la "Note d'investigation" formelle complète pour RegTools en mentionnant le scénario déclencheur, le nom de l'agence et sa délégation si connus.
 Renvoie STRICTEMENT un JSON correspondant au schéma attendu.`;
 
@@ -837,7 +837,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         capitalAssure: effectiveCapNonVie,
         capitalAssureVie: branchDetected.isVie ? effectiveCapNonVie : 0,
         estCumulMultiContrats,
-        capitalContratFmt: capitalAssureDinars > 0 ? `${capitalAssureDinars.toLocaleString('fr-TN')} DT` : null,
+        capitalContratFmt: capitalAssureDinars > 0 ? `${formatAmountTN(capitalAssureDinars)} DT` : null,
         prime: montantDinars,
         primeFmt: montantFmt,
         effPol,
@@ -889,22 +889,22 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         let valeurFmt = montantFmt;
         if (scenCode === "SCEN_01" || scenCode === "SCEN_08" || scenCode === "SCEN_11") {
             valeur = effectiveCapNonVie || valBienDinars;
-            valeurFmt = `${valeur.toLocaleString('fr-TN')} DT`;
+            valeurFmt = `${formatAmountTN(valeur)} DT`;
             if (scenCode === "SCEN_01" && !forcedGroupeKey && groupeOverride === "auto" && valeur > 50000 && rule.seuilDT && valeur <= rule.seuilDT) {
                 rule = scen.sousRegles.find(r => r.groupe === "groupe1" && !r.risqueEleve) || rule;
             }
         } else if (scenCode === "SCEN_02" || scenCode === "SCEN_12" || scenCode === "SCEN_10") {
             valeur = (montantRegToolsDinars > 0 && scenCode === "SCEN_02") ? montantRegToolsDinars : montantDinars;
-            valeurFmt = `${valeur.toLocaleString('fr-TN')} DT`;
+            valeurFmt = `${formatAmountTN(valeur)} DT`;
         } else if (scenCode === "SCEN_03" || scenCode === "SCEN_06") {
             valeur = parseMontantTnd(rawFields.VAL_RACHAT || rawFields.RACHAT, 0) || effectiveCapNonVie || montantDinars;
-            valeurFmt = `${valeur.toLocaleString('fr-TN')} DT`;
+            valeurFmt = `${formatAmountTN(valeur)} DT`;
         } else if (scenCode === "SCEN_05") {
             valeur = effectiveCapNonVie || valBienDinars || montantDinars;
-            valeurFmt = `${valeur.toLocaleString('fr-TN')} DT`;
+            valeurFmt = `${formatAmountTN(valeur)} DT`;
         } else if (scenCode === "SCEN_13") {
             valeur = parseMontantTnd(rawFields.MONTANT_AVANCE || rawFields.AVANCE, 0) || effectiveCapNonVie || montantDinars;
-            valeurFmt = `${valeur.toLocaleString('fr-TN')} DT`;
+            valeurFmt = `${formatAmountTN(valeur)} DT`;
         } else if (scenCode === "SCEN_04") {
             valeurFmt = amlProfile.pays || "Pays GAFI";
         } else if (scenCode === "SCEN_07") {
@@ -921,9 +921,9 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
             label: scen.description,
             alerte: true,
             depasseSeuil,
-            regle: rule.seuilDT ? `Seuil ${rule.seuilDT.toLocaleString('fr-TN')} DT (${rule.label})` : scen.description,
+            regle: rule.seuilDT ? `Seuil ${formatAmountTN(rule.seuilDT)} DT (${rule.label})` : scen.description,
             valeurs: valeurFmt,
-            seuil: rule.seuilDT ? `${rule.seuilDT.toLocaleString('fr-TN')} DT` : "Déclenché dans RegTools",
+            seuil: rule.seuilDT ? `${formatAmountTN(rule.seuilDT)} DT` : "Déclenché dans RegTools",
             gravite: scen.gravite,
             branche: scen.branche,
             sousRegleDeclenchee: rule,
@@ -967,14 +967,14 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     }
 
     const formatAlertRule = (alert) => {
-        if (!alert.valeurs) return `${alert.code} — ${alert.label}`;
+        if (!alert.valeurs) return `${alert.code} : ${alert.label}`;
         if (alert.depasseSeuil === false && alert.seuil) {
-            return `${alert.code} — ${alert.label} (${alert.valeurs}, seuil réf. ${alert.seuil})`;
+            return `${alert.code} : ${alert.label} (${alert.valeurs}, seuil réf. ${alert.seuil})`;
         }
         if (alert.seuil && !alert.seuil.includes("=") && !alert.seuil.includes("Déclenché")) {
-            return `${alert.code} — ${alert.label} (${alert.valeurs} > ${alert.seuil})`;
+            return `${alert.code} : ${alert.label} (${alert.valeurs} > ${alert.seuil})`;
         }
-        return `${alert.code} — ${alert.label} (${alert.valeurs})`;
+        return `${alert.code} : ${alert.label} (${alert.valeurs})`;
     };
 
     const suspicionAssessment = evaluateStrongSuspicion(amlProfile, {
@@ -1004,12 +1004,12 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
             ? triggeredAlerts.map(formatAlertRule).join(" | ")
             : `Convergence d'indices LCB-FT (Soupçon fort)`;
         points = [
-            `🔴 Niveau 3 — Soupçon fort caractérisé (${suspicionAssessment.motifs.length} critère${suspicionAssessment.motifs.length > 1 ? "s" : ""} cumulatif${suspicionAssessment.motifs.length > 1 ? "s" : ""}) : Déclaration de Soupçon CTAF recommandée.`,
+            `🔴 Niveau 3 : Soupçon fort caractérisé (${suspicionAssessment.motifs.length} critère${suspicionAssessment.motifs.length > 1 ? "s" : ""} cumulatif${suspicionAssessment.motifs.length > 1 ? "s" : ""}), Déclaration de Soupçon CTAF recommandée.`,
             ...suspicionAssessment.motifs.map(m => `Critère de soupçon fort : ${m}.`),
-            `Sociétaire : ${titre} ${nom} (${profKycDisplay}, risque ${risqueOverride === "RE" ? "RE" : "RM/RF"}) · Agence : ${agencyInfo.displayWithCode}.`,
-            `Opération : ${productInfo.nomProduit} — prime de ${montantFmt} réglée en ${mode}${capitalAssureDinars > 0 ? `, capital garanti ${capitalAssureDinars.toLocaleString('fr-TN')} DT` : ""}.`
+            `Sociétaire : ${titre} ${nom} (${profKycDisplay}, risque ${risqueOverride === "RE" ? "RE" : "RM/RF"}), Agence : ${agencyInfo.displayWithCode}.`,
+            `Opération : ${productInfo.nomProduit}, prime de ${montantFmt} réglée en ${mode}${capitalAssureDinars > 0 ? `, capital garanti ${formatAmountTN(capitalAssureDinars)} DT` : ""}.`
         ];
-        raisonCloture = `NE PAS CLÔTURER — Convergence d'indices graves (${suspicionAssessment.motifs[0]}). Escalade conformité & DS CTAF recommandée (${agenceCourt}).`;
+        raisonCloture = `NE PAS CLÔTURER : convergence d'indices graves (${suspicionAssessment.motifs[0]}); escalade conformité et DS CTAF recommandée (${agenceCourt}).`;
         noteInvestigation = `1. OBJET DU CONTRÔLE & PRODUIT :
 Examen prioritaire sur la quittance n°${quittance} du contrat ${productInfo.libelleComplet} (Police n°${police}, ${agenceNote}) pour un règlement de ${montantFmt} (${mode}).
 
@@ -1037,21 +1037,21 @@ Blocage de clôture dans RegTools (statut Investigation). La convergence de ces 
         }
         const motifsNiv2 = suspicionAssessment.motifs.length > 0
             ? suspicionAssessment.motifs
-            : [`Prime de ${montantFmt} atypique pour le profil déclaré (${profKycDisplay}) — justificatif d'origine des fonds requis`];
+            : [`Prime de ${montantFmt} atypique pour le profil déclaré (${profKycDisplay}); justificatif d'origine des fonds requis`];
         const multiPrefixNiv2 = triggeredAlerts.length >= 2
             ? `${triggeredAlerts.length} scénarios cumulés (${triggeredAlerts.map(a => a.code).join(" + ")}) : `
             : "";
         points = [
-            `🟠 Niveau 2 — Investigation requise : vérification documentaire en agence nécessaire avant toute décision de DS.`,
+            `🟠 Niveau 2, Investigation requise : vérification documentaire en agence nécessaire avant toute décision de DS.`,
             ...triggeredAlerts.map((a, idx) =>
-                `Scénario ${triggeredAlerts.length >= 2 ? idx + 1 : "déclencheur"} : ${a.code} — ${a.label} (${a.valeurs}${a.seuil ? ` · seuil ${a.seuil}` : ""}).`
+                `Scénario ${triggeredAlerts.length >= 2 ? idx + 1 : "déclencheur"} : ${a.code} (${a.label}, ${a.valeurs}${a.seuil ? `, seuil ${a.seuil}` : ""}).`
             ),
             ...motifsNiv2.map(m => `Point d'attention : ${m}.`),
-            `Produit & Agence : ${productInfo.libelleComplet || productInfo.nomProduit} · ${agencyInfo.displayWithCode}.`,
-            `Opération : prime de ${montantFmt}${montantMillimesStr} en ${mode}${capitalAssureDinars > 0 ? ` (capital ${capitalAssureDinars.toLocaleString('fr-FR', { useGrouping: 'always' })} DT)` : ""}.`
+            `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agencyInfo.displayWithCode}.`,
+            `Opération : prime de ${montantFmt}${montantMillimesStr} en ${mode}${capitalAssureDinars > 0 ? ` (capital ${formatAmountTN(capitalAssureDinars)} DT)` : ""}.`
         ];
         raisonCloture = isEtudiantOuSansProf
-            ? `${multiPrefixNiv2}Règlement de ${montantFmt} atypique pour un profil ${profNaturelle} — justificatif d'origine des fonds demandé (${agenceCourt}).`
+            ? `${multiPrefixNiv2}Règlement de ${montantFmt} atypique pour un profil ${profNaturelle}; justificatif d'origine des fonds demandé (${agenceCourt}).`
             : `${multiPrefixNiv2}Vérification documentaire requise auprès de ${agenceCourt} (${motifsNiv2[0]}) avant clôture ou escalade.`;
         const scenSectionNiv2 = triggeredAlerts.length > 0
             ? `\n\n2. SCÉNARIOS RÉGLEMENTAIRES DÉCLENCHÉS (${triggeredAlerts.length}) :\n${triggeredAlerts.map(a => `- ${formatAlertRule(a)}`).join("\n")}`
@@ -1068,7 +1068,7 @@ ${motifsNiv2.map(m => `- ${m}`).join("\n")}
 
 ${triggeredAlerts.length > 0 ? "5" : "4"}. CONCLUSION & CONDUITE À TENIR :
 Investigation approfondie requise (statut RegTools : Investigation). Demande adressée à ${agenceNote} pour obtenir les pièces justificatives (origine des fonds, justificatif de résidence/identité à jour ou avenant) avant de statuer entre clôture ou DS CTAF.`;
-        motifSoupcon = `Aucune Déclaration de Soupçon (DS) à ce stade — Investigation complémentaire requise.
+        motifSoupcon = `Aucune Déclaration de Soupçon (DS) à ce stade : investigation complémentaire requise.
 
 Critère(s) ayant motivé l'investigation :
 ${motifsNiv2.map(m => `- ${m}`).join("\n")}
@@ -1102,15 +1102,15 @@ Conduite à tenir : Maintenir le dossier au statut « Investigation » dans RegT
         const variantCtx = { police, nom, variantSeed: Number(options.variantSeed || 0) };
         raisonCloture = (statutContrat.includes("suspend") || cStatut === "2")
             ? pickHumanVariant([
-                `Clôture pour régularisation de quittance (${montantFmt}, sous seuil espèces) sur ${produitCourt} (${profNaturelle}) — rien à signaler.`,
-                `Encaissement de régularisation (${montantFmt}) sur ${produitCourt}, profil (${profNaturelle}) cohérent — rien à déclarer.`
+                `Clôture pour régularisation de quittance (${montantFmt}, sous seuil espèces) sur ${produitCourt} (${profNaturelle}); rien à signaler.`,
+                `Encaissement de régularisation (${montantFmt}) sur ${produitCourt}, profil (${profNaturelle}) cohérent; rien à déclarer.`
             ], variantCtx, "NO_SCEN_SUSP")
             : pickHumanVariant([
                 senInfo && senInfo.ageYears >= 2
-                    ? `Clôture pour renouvellement sur contrat ouvert depuis ${senInfo.year} (${montantFmt}, sous seuil espèces), profil (${profNaturelle}) — rien à signaler.`
+                    ? `Clôture pour renouvellement sur contrat ouvert depuis ${senInfo.year} (${montantFmt}, sous seuil espèces), profil (${profNaturelle}); rien à signaler.`
                     : null,
-                `Prime de ${montantFmt} sous le seuil légal sur ${produitCourt}, cohérente avec le profil (${profNaturelle}) — rien à déclarer.`,
-                `Clôture sans suite : règlement modique (${montantFmt}) en phase avec la situation du client (${profNaturelle}) — RAS.`
+                `Prime de ${montantFmt} sous le seuil légal sur ${produitCourt}, cohérente avec le profil (${profNaturelle}); rien à déclarer.`,
+                `Clôture sans suite : règlement modique (${montantFmt}) en phase avec la situation du client (${profNaturelle}); RAS.`
             ], variantCtx, "NO_SCEN_OK");
 
         noteInvestigation = `1. OBJET DU CONTRÔLE & PRODUIT :
@@ -1156,9 +1156,9 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
         const isHabProduct = branchDetected.isHabitation || productInfo.codeBranche === "B" || String(rawFields.IMMAT || "").toUpperCase().trim() === "MAISON";
         raisonCloture = pickHumanVariant([
             (!isHabProduct && valBienDinars > 0)
-                ? `Clôture pour opération conforme : règlement de ${montantFmt} sur ${produitCourt} cohérent avec le profil (${profNaturelle}) et le bien (${valBienFmt}) — rien à signaler.`
-                : `Clôture pour opération conforme : règlement de ${montantFmt} sur ${produitCourt} cohérent avec la formule souscrite et le profil (${profNaturelle}) — rien à signaler.`,
-            `Encaissement comptant (${montantFmt}) compatible avec la profession (${profNaturelle}), aucun fractionnement — rien à déclarer.`
+                ? `Clôture pour opération conforme : règlement de ${montantFmt} sur ${produitCourt} cohérent avec le profil (${profNaturelle}) et le bien (${valBienFmt}); rien à signaler.`
+                : `Clôture pour opération conforme : règlement de ${montantFmt} sur ${produitCourt} cohérent avec la formule souscrite et le profil (${profNaturelle}); rien à signaler.`,
+            `Encaissement comptant (${montantFmt}) compatible avec la profession (${profNaturelle}), aucun fractionnement; rien à déclarer.`
         ], variantCtx, "CAS2_OK");
 
         noteInvestigation = `1. OBJET DU CONTRÔLE & PRODUIT :
@@ -1233,39 +1233,39 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
 
             if (capAlert && cashAlert) {
                 raisonCloture = pickHumanVariant([
-                    `Clôture pour dossier cohérent : capitaux assurés (${capAlert.valeurs}) et règlement espèces de ${montantFmt} conformes au profil (${profNaturelle}) sur ce ${produitCourt} — rien à signaler.`,
-                    `Garanties de ${capAlert.valeurs} et encaissement comptant (${montantFmt}) en phase avec la situation du client (${profNaturelle}), aucun fractionnement — rien à déclarer.`,
-                    `Clôture sans suite (double alerte capitaux/espèces) : couverture (${capAlert.valeurs}) et prime payée (${montantFmt}) justifiées pour ce ${profNaturelle} — RAS.`
+                    `Clôture pour dossier cohérent : capitaux assurés (${capAlert.valeurs}) et règlement espèces de ${montantFmt} conformes au profil (${profNaturelle}) sur ce ${produitCourt}; rien à signaler.`,
+                    `Garanties de ${capAlert.valeurs} et encaissement comptant (${montantFmt}) en phase avec la situation du client (${profNaturelle}), aucun fractionnement; rien à déclarer.`,
+                    `Clôture sans suite (double alerte capitaux et espèces) : couverture (${capAlert.valeurs}) et prime payée (${montantFmt}) justifiées pour ce ${profNaturelle}; RAS.`
                 ], variantCtxMulti, "MULTI_CAP_CASH");
             } else if (primeAlert && cashAlert) {
                 raisonCloture = pickHumanVariant([
-                    `Clôture sans suite : prime (${montantFmt}) réglée en espèces cohérente avec le ${produitCourt}${!isHabProduct && valBienDinars > 0 ? ` (${valBienFmt})` : ""} et le profil (${profNaturelle}), opération ponctuelle — rien à signaler.`,
-                    `Encaissement comptant de ${montantFmt} sur ce ${produitCourt} compatible avec la profession (${profNaturelle}), aucun fractionnement relevé — rien à déclarer.`,
-                    `Clôture pour opération conforme : prime (${montantFmt}) et paiement espèces vérifiés pour ce ${profNaturelle} — RAS.`
+                    `Clôture sans suite : prime (${montantFmt}) réglée en espèces cohérente avec le ${produitCourt}${!isHabProduct && valBienDinars > 0 ? ` (${valBienFmt})` : ""} et le profil (${profNaturelle}), opération ponctuelle; rien à signaler.`,
+                    `Encaissement comptant de ${montantFmt} sur ce ${produitCourt} compatible avec la profession (${profNaturelle}), aucun fractionnement relevé; rien à déclarer.`,
+                    `Clôture pour opération conforme : prime (${montantFmt}) et paiement espèces vérifiés pour ce ${profNaturelle}; RAS.`
                 ], variantCtxMulti, "MULTI_PRIME_CASH");
             } else if (capAlert && primeAlert) {
                 raisonCloture = pickHumanVariant([
-                    `Clôture pour dossier cohérent : capitaux garantis (${capAlert.valeurs}) et prime payée (${montantFmt}) proportionnés au ${produitCourt} et au profil (${profNaturelle}) — rien à signaler.`,
-                    `Couverture (${capAlert.valeurs}) et cotisation acquittée (${montantFmt}) en adéquation avec la situation du client (${profNaturelle}) — rien à déclarer.`,
-                    `Clôture sans suite : adéquation vérifiée entre garanties (${capAlert.valeurs}), prime (${montantFmt}) et profil (${profNaturelle}) — RAS.`
+                    `Clôture pour dossier cohérent : capitaux garantis (${capAlert.valeurs}) et prime payée (${montantFmt}) proportionnés au ${produitCourt} et au profil (${profNaturelle}); rien à signaler.`,
+                    `Couverture (${capAlert.valeurs}) et cotisation acquittée (${montantFmt}) en adéquation avec la situation du client (${profNaturelle}); rien à déclarer.`,
+                    `Clôture sans suite : adéquation vérifiée entre garanties (${capAlert.valeurs}), prime (${montantFmt}) et profil (${profNaturelle}); RAS.`
                 ], variantCtxMulti, "MULTI_CAP_PRIME");
             } else if (codesSet.has("SCEN_01") && codesSet.has("SCEN_08")) {
                 raisonCloture = pickHumanVariant([
-                    `Clôture pour dossier habitation cohérent : garanties cumulées (${topAlert.valeurs}, prime payée de ${montantFmt}) conformes au pack et au profil (${profNaturelle}) — rien à déclarer.`,
-                    `Clôture sans suite (habitation) : capitaux forfaitaires (${topAlert.valeurs}) et prime de ${montantFmt} en phase avec le profil (${profNaturelle}) — rien à signaler.`
+                    `Clôture pour dossier habitation cohérent : garanties cumulées (${topAlert.valeurs}, prime payée de ${montantFmt}) conformes au pack et au profil (${profNaturelle}); rien à déclarer.`,
+                    `Clôture sans suite (habitation) : capitaux forfaitaires (${topAlert.valeurs}) et prime de ${montantFmt} en phase avec le profil (${profNaturelle}); rien à signaler.`
                 ], variantCtxMulti, "MULTI_HAB_DUP");
             } else {
                 const combinedParts = triggeredAlerts.slice(0, 3).map(describeShort).join(" et ");
                 const needPrimeNote = capAlert && !triggeredAlerts.some(a => a.code === "SCEN_02" || a.code === "SCEN_12" || a.code === "SCEN_10");
                 raisonCloture = pickHumanVariant([
-                    `Clôture pour dossier cohérent : ${combinedParts}${needPrimeNote ? `, prime payée de ${montantFmt}` : ""}, en phase avec le profil (${profNaturelle}) sur ce ${produitCourt} — rien à signaler.`,
-                    `Double contrôle vérifié (${combinedParts}${needPrimeNote ? `, prime ${montantFmt}` : ""}) pour ce ${profNaturelle} sur le ${produitCourt}, aucune anomalie — rien à déclarer.`,
-                    `Clôture sans suite : ${combinedParts} justifiés par le profil (${profNaturelle}) — RAS.`
+                    `Clôture pour dossier cohérent : ${combinedParts}${needPrimeNote ? `, prime payée de ${montantFmt}` : ""}, en phase avec le profil (${profNaturelle}) sur ce ${produitCourt}; rien à signaler.`,
+                    `Double contrôle vérifié (${combinedParts}${needPrimeNote ? `, prime ${montantFmt}` : ""}) pour ce ${profNaturelle} sur le ${produitCourt}, aucune anomalie; rien à déclarer.`,
+                    `Clôture sans suite : ${combinedParts} justifiés par le profil (${profNaturelle}); RAS.`
                 ], variantCtxMulti, "MULTI_GEN");
             }
 
             const declencheursLines = triggeredAlerts.map((a, idx) =>
-                `- Scénario ${idx + 1} (${a.code}) : ${a.label} — Valeur : ${a.valeurs}${a.seuil ? ` (${a.depasseSeuil === false ? "seuil réf. " : "seuil "}${a.seuil})` : ""}`
+                `- Scénario ${idx + 1} (${a.code}) : ${a.label}, valeur : ${a.valeurs}${a.seuil ? ` (${a.depasseSeuil === false ? "seuil réf. " : "seuil "}${a.seuil})` : ""}`
             ).join("\n");
 
             noteInvestigation = `1. OBJET DU CONTRÔLE & PRODUIT :
@@ -1283,10 +1283,10 @@ Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénario
 
             points = [
                 ...triggeredAlerts.map((a, idx) =>
-                    `Scénario ${idx + 1} : ${a.code} — ${a.label} (${a.valeurs}${a.depasseSeuil === false ? `, seuil réf. ${a.seuil}` : a.seuil ? ` · seuil ${a.seuil}` : ""}).`
+                    `Scénario ${idx + 1} : ${a.code} (${a.label}, ${a.valeurs}${a.depasseSeuil === false ? `, seuil réf. ${a.seuil}` : a.seuil ? `, seuil ${a.seuil}` : ""}).`
                 ),
-                `Produit & Agence : ${productInfo.libelleComplet || productInfo.nomProduit} · ${agencyInfo.displayWithCode}.`,
-                `Analyse KYC : sociétaire ${titre} ${nom} (${profKycDisplay}) — cohérence économique confirmée sur l'ensemble des ${triggeredAlerts.length} alertes.`,
+                `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agencyInfo.displayWithCode}.`,
+                `Analyse KYC : sociétaire ${titre} ${nom} (${profKycDisplay}), cohérence économique confirmée sur l'ensemble des ${triggeredAlerts.length} alertes.`,
                 `Règlement de quittance : prime de ${montantFmt} en ${modeDesc}, absence de fractionnement ou de profil PEP/PPE.`
             ];
         } else {
@@ -1295,10 +1295,10 @@ Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénario
 
             if (topAlert.code === "SCEN_01" || topAlert.code === "SCEN_08") {
                 const detailContratCap = estCumulMultiContrats
-                    ? `cumul global de ${topAlert.valeurs} (dont ${capitalAssureDinars.toLocaleString('fr-FR', { useGrouping: 'always' })} DT sur la police n°${police})`
+                    ? `cumul global de ${topAlert.valeurs} (dont ${formatAmountTN(capitalAssureDinars)} DT sur la police n°${police})`
                     : `plafond garanti de ${topAlert.valeurs} adapté au risque couvert (${productInfo.codeBranche === "B" ? "couverture multirisque habitation" : `valeur déclarée ${valBienFmt}`})`;
                 points = [
-                    `Scénario déclencheur : ${topAlert.code} — ${topAlert.label} (${topAlert.valeurs}${topAlert.depasseSeuil === false ? `, seuil réf. ${topAlert.seuil}` : ` > seuil ${topAlert.seuil}`}).`,
+                    `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${topAlert.valeurs}${topAlert.depasseSeuil === false ? `, seuil réf. ${topAlert.seuil}` : `, seuil ${topAlert.seuil}`}).`,
                     `Produit contracté identifié : ${productInfo.libelleComplet || productInfo.nomProduit}.`,
                     `Agence rattachée : ${agencyInfo.displayWithCode}.`,
                     `Cohérence des capitaux assurés : ${detailContratCap}, cohérent avec le profil (${profKycDisplay}).`,
@@ -1306,32 +1306,32 @@ Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénario
                 ];
             } else if (topAlert.code === "SCEN_02" || topAlert.code === "SCEN_12") {
                 points = [
-                    `Scénario déclencheur : ${topAlert.code} — ${topAlert.label} (${topAlert.valeurs}${topAlert.depasseSeuil === false ? `, seuil réf. ${topAlert.seuil}` : ` > seuil ${topAlert.seuil}`}).`,
-                    `Produit & Agence : ${productInfo.libelleComplet || productInfo.nomProduit} · ${agencyInfo.displayWithCode}.`,
+                    `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${topAlert.valeurs}${topAlert.depasseSeuil === false ? `, seuil réf. ${topAlert.seuil}` : `, seuil ${topAlert.seuil}`}).`,
+                    `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agencyInfo.displayWithCode}.`,
                     `Adéquation tarifaire et KYC : prime de ${montantFmt} cohérente avec l'activité du client (${profKycDisplay})${!isHabProduct && valBienDinars > 0 ? ` et la valeur déclarée (${valBienFmt})` : ""}.`,
                     `Contrôle LCB-FT : aucun fractionnement ni profil PEP/PPE détecté.`
                 ];
             } else if (topAlert.code === "SCEN_10") {
                 points = [
-                    `Scénario déclencheur : ${topAlert.code} — ${topAlert.label} (${montantFmt} en ${modeDesc}, seuil légal 5 000 DT).`,
-                    `Produit & Agence : ${productInfo.libelleComplet || productInfo.nomProduit} · ${agencyInfo.displayWithCode}.`,
+                    `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${montantFmt} en ${modeDesc}, seuil légal 5 000 DT).`,
+                    `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agencyInfo.displayWithCode}.`,
                     `Cohérence socio-professionnelle : sociétaire ${titre} ${nom} (${profKycDisplay}) disposant d'une activité cohérente avec l'encaissement.`,
-                    `Proportionnalité & absence d'anomalie : ${!isHabProduct && valBienDinars > 0 ? `valeur déclarée de ${valBienFmt}, ` : ""}aucun fractionnement suspect ni profil PEP/PPE.`
+                    `Proportionnalité et absence d'anomalie : ${!isHabProduct && valBienDinars > 0 ? `valeur déclarée de ${valBienFmt}, ` : ""}aucun fractionnement suspect ni profil PEP/PPE.`
                 ];
             } else if (topAlert.code === "SCEN_04") {
                 points = [
-                    `Scénario déclencheur : ${topAlert.code} — ${topAlert.label} (${amlProfile.pays}).`,
-                    `Produit & Agence : ${productInfo.libelleComplet || productInfo.nomProduit} · ${agencyInfo.displayWithCode}.`,
-                    `Diligences KYC & criblage : résidence et activité établies en Tunisie (${profKycDisplay}), criblage sanctions / gel des avoirs négatif.`
+                    `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${amlProfile.pays}).`,
+                    `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agencyInfo.displayWithCode}.`,
+                    `Diligences KYC et criblage : résidence et activité établies en Tunisie (${profKycDisplay}), criblage sanctions / gel des avoirs négatif.`
                 ];
             } else {
                 const seuilText = topAlert.seuil && topAlert.seuil !== "Déclenché dans RegTools"
                     ? `, seuil ${topAlert.seuil}`
                     : "";
                 points = [
-                    `Scénario déclencheur : ${topAlert.code} — ${topAlert.label} (${topAlert.valeurs}${seuilText}).`,
-                    `Produit & Agence : ${productInfo.libelleComplet || productInfo.nomProduit} · ${agencyInfo.displayWithCode}.`,
-                    `Analyse KYC : sociétaire ${titre} ${nom} (${profKycDisplay}) — justification économique vérifiée, absence d'indice LCB-FT.`
+                    `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${topAlert.valeurs}${seuilText}).`,
+                    `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agencyInfo.displayWithCode}.`,
+                    `Analyse KYC : sociétaire ${titre} ${nom} (${profKycDisplay}), justification économique vérifiée, absence d'indice LCB-FT.`
                 ];
             }
         }

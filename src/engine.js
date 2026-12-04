@@ -67,6 +67,23 @@ export function mapGroupeKey(groupe) {
 }
 
 /**
+ * Formate un montant numérique avec séparateur de milliers systématique (ex: 250 000 ou 4 050,431)
+ */
+export function formatAmountTN(val, decimals = null) {
+  const num = Number(val || 0);
+  if (isNaN(num)) return "0";
+  const opts = { useGrouping: "always" };
+  if (typeof decimals === "number") {
+    opts.minimumFractionDigits = decimals;
+    opts.maximumFractionDigits = decimals;
+  } else if (num % 1 !== 0) {
+    opts.minimumFractionDigits = 3;
+    opts.maximumFractionDigits = 3;
+  }
+  return num.toLocaleString("fr-FR", opts);
+}
+
+/**
  * Conversion intelligente Millimes / DT
  */
 export function parseMontantDT(val, defaultValue = 0) {
@@ -787,16 +804,16 @@ export function checkAlert(profile = {}) {
     const isTrigger = sourceSys.includes("auto") || sourceSys.includes("irds") || isNonVieIrds || profile.typeOperation === "souscription" || !sourceSys;
     const rule = scen.sousRegles.find(r => r.groupe === groupeKey && r.risqueEleve === isRisqueEleve) || scen.sousRegles[2];
     const isAlert = isTrigger && (capNonVie > rule.seuilDT || capNonVie > rule.seuilMillimes);
-    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeur: capNonVie, valeurFmt: `${capNonVie.toLocaleString('fr-TN')} DT`, rule }, profile) : null;
+    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeur: capNonVie, valeurFmt: `${formatAmountTN(capNonVie)} DT`, rule }, profile) : null;
 
     indicators.push({
       id: scen.id,
       code: scen.code,
       label: scen.description,
       alerte: isAlert,
-      regle: `Seuil ${rule.seuilDT.toLocaleString('fr-TN')} DT (${rule.label})`,
-      valeurs: `${capNonVie.toLocaleString('fr-TN')} DT`,
-      seuil: `${rule.seuilDT.toLocaleString('fr-TN')} DT`,
+      regle: `Seuil ${formatAmountTN(rule.seuilDT)} DT (${rule.label})`,
+      valeurs: `${formatAmountTN(capNonVie)} DT`,
+      seuil: `${formatAmountTN(rule.seuilDT)} DT`,
       gravite: scen.gravite,
       branche: scen.branche,
       sousRegleDeclenchee: isAlert ? rule : null,
@@ -837,16 +854,16 @@ export function checkAlert(profile = {}) {
     const isTrigger = sourceSys.includes("vie decaissement") || modifType.includes("rachat") || profile.typeOperation === "rachat";
     const rule = scen.sousRegles.find(r => r.groupe === groupeKey && r.risqueEleve === isRisqueEleve) || scen.sousRegles[2];
     const isAlert = isTrigger && (rachatVie > rule.seuilDT || rachatVie > rule.seuilMillimes);
-    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeur: rachatVie, valeurFmt: `${rachatVie.toLocaleString('fr-TN')} DT`, rule }, profile) : null;
+    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeur: rachatVie, valeurFmt: `${formatAmountTN(rachatVie)} DT`, rule }, profile) : null;
 
     indicators.push({
       id: scen.id,
       code: scen.code,
       label: scen.description,
       alerte: isAlert,
-      regle: `Valeur rachat > ${rule.seuilDT.toLocaleString('fr-TN')} DT (${rule.label})`,
-      valeurs: `${rachatVie.toLocaleString('fr-TN')} DT`,
-      seuil: `${rule.seuilDT.toLocaleString('fr-TN')} DT`,
+      regle: `Valeur rachat > ${formatAmountTN(rule.seuilDT)} DT (${rule.label})`,
+      valeurs: `${formatAmountTN(rachatVie)} DT`,
+      seuil: `${formatAmountTN(rule.seuilDT)} DT`,
       gravite: scen.gravite,
       branche: scen.branche,
       sousRegleDeclenchee: isAlert ? rule : null,
@@ -970,16 +987,16 @@ export function checkAlert(profile = {}) {
     let rule = scen.sousRegles.find(r => r.groupe === groupeKey) || scen.sousRegles[0];
     const isHabitation = isHabitationBayti || cBr === "B" || !!profile.baytIIcoherent;
     const isAlert = isHabitation && (!!profile.baytIIcoherent || (capNonVie > rule.seuilDT || capNonVie > rule.seuilMillimes));
-    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeurFmt: `${capNonVie.toLocaleString('fr-TN')} DT`, rule }, profile) : null;
+    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeurFmt: `${formatAmountTN(capNonVie)} DT`, rule }, profile) : null;
 
     indicators.push({
       id: scen.id,
       code: scen.code,
       label: scen.description,
       alerte: isAlert,
-      regle: `Capital multirisques > ${rule.seuilDT.toLocaleString('fr-TN')} DT selon groupe pro (${rule.label})`,
-      valeurs: isAlert ? (capNonVie > 0 ? `${capNonVie.toLocaleString('fr-TN')} DT` : "Incohérent déclaré") : "Cohérent",
-      seuil: `${rule.seuilDT.toLocaleString('fr-TN')} DT`,
+      regle: `Capital multirisques > ${formatAmountTN(rule.seuilDT)} DT selon groupe pro (${rule.label})`,
+      valeurs: isAlert ? (capNonVie > 0 ? `${formatAmountTN(capNonVie)} DT` : "Incohérent déclaré") : "Cohérent",
+      seuil: `${formatAmountTN(rule.seuilDT)} DT`,
       gravite: scen.gravite,
       branche: scen.branche,
       sousRegleDeclenchee: isAlert ? rule : null,
@@ -1018,15 +1035,15 @@ export function checkAlert(profile = {}) {
     const rule = scen.sousRegles[0];
     const depasseSeuil = especes > rule.seuilDT || especes > rule.seuilMillimes;
     const isAlert = depasseSeuil && (isModeEspeces || !modePaiement);
-    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeurFmt: `${especes.toLocaleString('fr-TN')} DT`, rule }, profile) : null;
+    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeurFmt: `${formatAmountTN(especes)} DT`, rule }, profile) : null;
 
     indicators.push({
       id: scen.id,
       code: scen.code,
       label: scen.description,
       alerte: isAlert,
-      regle: "Paiement en espèces > 5 000 DT (5 000 000 millimes) — Article 13 Loi 2015-26",
-      valeurs: `${especes.toLocaleString('fr-TN')} DT ${isModeEspeces ? "(Mode Espèces)" : ""}`,
+      regle: "Paiement en espèces > 5 000 DT (5 000 000 millimes), Article 13 Loi 2015-26",
+      valeurs: `${formatAmountTN(especes)} DT ${isModeEspeces ? "(Mode Espèces)" : ""}`,
       seuil: "5 000 DT",
       gravite: scen.gravite,
       branche: scen.branche,
@@ -1042,16 +1059,16 @@ export function checkAlert(profile = {}) {
     const rule = scen.sousRegles.find(r => r.groupe === groupeKey && r.risqueEleve === isRisqueEleve) || scen.sousRegles[2];
     const isTrigger = sourceSys.includes("vie") || profile.produitVie || profile.typeOperation === "souscription";
     const isAlert = isTrigger && (capVieFin > rule.seuilDT || capVieFin > rule.seuilMillimes);
-    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeurFmt: `${capVieFin.toLocaleString('fr-TN')} DT`, rule }, profile) : null;
+    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeurFmt: `${formatAmountTN(capVieFin)} DT`, rule }, profile) : null;
 
     indicators.push({
       id: scen.id,
       code: scen.code,
       label: scen.description,
       alerte: isAlert,
-      regle: `Capital fin de contrat vie > ${rule.seuilDT.toLocaleString('fr-TN')} DT (${rule.label})`,
-      valeurs: `${capVieFin.toLocaleString('fr-TN')} DT`,
-      seuil: `${rule.seuilDT.toLocaleString('fr-TN')} DT`,
+      regle: `Capital fin de contrat vie > ${formatAmountTN(rule.seuilDT)} DT (${rule.label})`,
+      valeurs: `${formatAmountTN(capVieFin)} DT`,
+      seuil: `${formatAmountTN(rule.seuilDT)} DT`,
       gravite: scen.gravite,
       branche: scen.branche,
       sousRegleDeclenchee: isAlert ? rule : null,
@@ -1067,16 +1084,16 @@ export function checkAlert(profile = {}) {
     const rule = scen.sousRegles.find(r => r.groupe === groupeKey && r.risqueEleve === isRisqueEleve) || scen.sousRegles[2];
     const isTrigger = sourceSys.includes("vie") || profile.produitVie || profile.typeOperation === "souscription" || profile.typeOperation === "prime";
     const isAlert = isTrigger && (primesVieTotales > rule.seuilDT || primesVieTotales > rule.seuilMillimes);
-    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeurFmt: `${primesVieTotales.toLocaleString('fr-TN')} DT`, rule }, profile) : null;
+    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeurFmt: `${formatAmountTN(primesVieTotales)} DT`, rule }, profile) : null;
 
     indicators.push({
       id: scen.id,
       code: scen.code,
       label: scen.description,
       alerte: isAlert,
-      regle: `Total des primes versées vie > ${rule.seuilDT.toLocaleString('fr-TN')} DT (${rule.label})`,
-      valeurs: `${primesVieTotales.toLocaleString('fr-TN')} DT`,
-      seuil: `${rule.seuilDT.toLocaleString('fr-TN')} DT`,
+      regle: `Total des primes versées vie > ${formatAmountTN(rule.seuilDT)} DT (${rule.label})`,
+      valeurs: `${formatAmountTN(primesVieTotales)} DT`,
+      seuil: `${formatAmountTN(rule.seuilDT)} DT`,
       gravite: scen.gravite,
       branche: scen.branche,
       sousRegleDeclenchee: isAlert ? rule : null,
@@ -1097,7 +1114,7 @@ export function checkAlert(profile = {}) {
     const nbAvances12M = Number(profile.nbAvances12Mois || profile.count_contract_avance_gt2_L12M || 0);
 
     const isAlert = isAvance && (nbAvances12M > 2 || ratioAvance > 0.8 || isAvancePrecoce);
-    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeurFmt: `${montantAvance.toLocaleString('fr-TN')} DT (Ratio: ${(ratioAvance * 100).toFixed(0)}%)` }, profile) : null;
+    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeurFmt: `${formatAmountTN(montantAvance)} DT (Ratio: ${(ratioAvance * 100).toFixed(0)}%)` }, profile) : null;
 
     indicators.push({
       id: scen.id,
@@ -1105,7 +1122,7 @@ export function checkAlert(profile = {}) {
       label: scen.description,
       alerte: isAlert,
       regle: "Avance > 80% des primes versées OU avance < 6 mois OU répétée (> 2 en 12 mois)",
-      valeurs: isAlert ? `Avance: ${montantAvance.toLocaleString('fr-TN')} DT (${(ratioAvance * 100).toFixed(0)}% primes)` : "Aucune alerte avance",
+      valeurs: isAlert ? `Avance: ${formatAmountTN(montantAvance)} DT (${(ratioAvance * 100).toFixed(0)}% primes)` : "Aucune alerte avance",
       seuil: "> 80% primes OU < 6 mois OU > 2 / an",
       gravite: scen.gravite,
       branche: scen.branche,
@@ -1235,13 +1252,13 @@ export function evaluateStrongSuspicion(profile = {}, alertData = {}) {
     motifsInv.push("Profil sans revenu régulier déclaré (étudiant / sans profession) nécessitant un justificatif d'origine des fonds");
   }
   if (codes.has("SCEN_04")) {
-    motifsInv.push("Client rattaché à un pays sous surveillance GAFI — vérification de résidence et criblage sanctions requis");
+    motifsInv.push("Client rattaché à un pays sous surveillance GAFI : vérification de résidence et criblage sanctions requis");
   }
   if (codes.has("SCEN_06") || codes.has("SCEN_07") || codes.has("SCEN_13")) {
     motifsInv.push("Opération comportementale Vie atypique (rachat précoce / clause bénéficiaire / avance) à documenter sur pièces");
   }
   if (isRE && alertes.length >= 1) {
-    motifsInv.push("Client classé Risque Élevé (RE) avec alerte réglementaire — revue documentaire renforcée requise");
+    motifsInv.push("Client classé Risque Élevé (RE) avec alerte réglementaire : revue documentaire renforcée requise");
   }
   if (alertes.length >= 3 || (codes.has("SCEN_10") && alertes.length >= 2)) {
     motifsInv.push("Cumul de plusieurs alertes réglementaires à vérifier auprès de l'agence");
@@ -1296,7 +1313,7 @@ export function buildStrongSuspicionCTAFText(profile = {}, alertes = [], assessm
 
 1. EXPOSÉ FACTUEL :
 Sociétaire : ${nom} (Profession déclarée : ${profession}, Profil de risque : ${risque}).
-Contrat : ${productInfo.libelleComplet || productInfo.nomProduit} — Police n°${police}${profile.quittance || profile.N_QUITTANCE ? ` — Quittance n°${profile.quittance || profile.N_QUITTANCE}` : ""} (${agence}).
+Contrat : ${productInfo.libelleComplet || productInfo.nomProduit}, Police n°${police}${profile.quittance || profile.N_QUITTANCE ? `, Quittance n°${profile.quittance || profile.N_QUITTANCE}` : ""} (${agence}).
 
 2. SCÉNARIOS RÉGLEMENTAIRES DÉCLENCHÉS :
 ${scenList}

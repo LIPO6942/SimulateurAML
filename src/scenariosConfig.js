@@ -79,9 +79,9 @@ export const AML_SCENARIOS = [
       const p = data.primeFmt;
       if (data.estCumulMultiContrats) {
         return pickPhrase([
-          `Clôture pour dossier cohérent : cumul de capitaux (${data.valeurFmt}) réparti sur les contrats actifs du client (${data.profNaturelle})${p ? `, prime payée de ${p}` : ""} — rien à signaler.`,
-          `Somme des capitaux (${data.valeurFmt}) justifiée par le portefeuille multi-contrats (${data.profNaturelle})${p ? `, quittance réglée de ${p}` : ""} — rien à déclarer.`,
-          `Clôture sans suite : garanties Non-Vie (${data.valeurFmt})${p ? ` pour une prime encaissée de ${p}` : ""}, en adéquation avec le profil (${data.profNaturelle}) — RAS.`
+          `Clôture pour dossier cohérent : cumul de capitaux (${data.valeurFmt}) réparti sur les contrats actifs du client (${data.profNaturelle})${p ? `, prime payée de ${p}` : ""}; rien à signaler.`,
+          `Somme des capitaux (${data.valeurFmt}) justifiée par le portefeuille multi-contrats (${data.profNaturelle})${p ? `, quittance réglée de ${p}` : ""}; rien à déclarer.`,
+          `Clôture sans suite : garanties Non-Vie (${data.valeurFmt})${p ? ` pour une prime encaissée de ${p}` : ""}, en adéquation avec le profil (${data.profNaturelle}); RAS.`
         ], data, "SCEN_01_CUMUL");
       }
       if (data.codeBranche === "B") {
@@ -89,26 +89,26 @@ export const AML_SCENARIOS = [
         const hasSeniority = data.anciennete && data.anciennete.ageYears >= 2;
         return pickPhrase([
           hasSeniority && p
-            ? `Clôture pour dossier cohérent : police habitation ouverte depuis ${data.anciennete.year}${hasModestPrime ? " à prime annuelle modique" : " avec une prime payée"} de ${p}, garanties (${data.valeurFmt}) en phase avec le profil (${data.profNaturelle}) — rien à signaler.`
+            ? `Clôture pour dossier cohérent : police habitation ouverte depuis ${data.anciennete.year}${hasModestPrime ? " à prime annuelle modique" : " avec une prime payée"} de ${p}, garanties (${data.valeurFmt}) en phase avec le profil (${data.profNaturelle}); rien à signaler.`
             : null,
           p
-            ? `Couverture habitation Beyti (${data.valeurFmt} de garanties forfaitaires pour une prime payée de ${p}), profil (${data.profNaturelle}) cohérent — rien à déclarer.`
+            ? `Couverture habitation Beyti (${data.valeurFmt} de garanties forfaitaires pour une prime payée de ${p}), profil (${data.profNaturelle}) cohérent; rien à déclarer.`
             : null,
           p
-            ? `Clôture pour opération conforme : garanties forfaitaires habitation (${data.valeurFmt}) pour une prime réglée de ${p}, profil (${data.profNaturelle}) — rien à signaler.`
+            ? `Clôture pour opération conforme : garanties forfaitaires habitation (${data.valeurFmt}) pour une prime réglée de ${p}, profil (${data.profNaturelle}); rien à signaler.`
             : null,
-          `Capitaux cumulés du pack habitation (${data.valeurFmt})${p ? ` pour une prime payée de ${p}` : ""}, cohérents avec le foyer (${data.profNaturelle}) — RAS.`,
-          `Clôture sans suite : montant garanti (${data.valeurFmt}) propre au barème habitation${p ? ` (prime réglée : ${p})` : ""}, client (${data.profNaturelle}) — rien à déclarer.`
+          `Capitaux cumulés du pack habitation (${data.valeurFmt})${p ? ` pour une prime payée de ${p}` : ""}, en adéquation avec le profil du souscripteur (${data.profNaturelle}); RAS.`,
+          `Clôture sans suite : montant garanti (${data.valeurFmt}) propre au barème habitation${p ? ` (prime réglée : ${p})` : ""}, client (${data.profNaturelle}); rien à déclarer.`
         ], data, "SCEN_01_HAB");
       }
       const hasSeniority = data.anciennete && data.anciennete.ageYears >= 2;
       return pickPhrase([
         hasSeniority
-          ? `Clôture pour contrat suivi depuis ${data.anciennete.year} : capitaux assurés (${data.valeurFmt})${p ? ` et prime payée de ${p}` : ""} cohérents avec le bien garanti (${data.profNaturelle}) — rien à signaler.`
+          ? `Clôture pour contrat suivi depuis ${data.anciennete.year} : capitaux assurés (${data.valeurFmt})${p ? ` et prime payée de ${p}` : ""} cohérents avec le bien garanti (${data.profNaturelle}); rien à signaler.`
           : null,
-        `Capitaux assurés (${data.valeurFmt})${p ? ` pour une prime réglée de ${p}` : ""} en adéquation avec la valeur du bien garanti et le profil (${data.profNaturelle}) — rien à déclarer.`,
-        `Clôture pour opération conforme : couverture de ${data.valeurFmt}${p ? ` (prime encaissée de ${p})` : ""} justifiée par la situation du client (${data.profNaturelle}) — RAS.`,
-        `Clôture pour dossier cohérent : garanties de ${data.valeurFmt}${p ? ` (prime payée : ${p})` : ""} adaptées au risque et au profil (${data.profNaturelle}) — rien à signaler.`
+        `Capitaux assurés (${data.valeurFmt})${p ? ` pour une prime réglée de ${p}` : ""} en adéquation avec la valeur du bien garanti et le profil (${data.profNaturelle}); rien à déclarer.`,
+        `Clôture pour opération conforme : couverture de ${data.valeurFmt}${p ? ` (prime encaissée de ${p})` : ""} justifiée par la situation du client (${data.profNaturelle}); RAS.`,
+        `Clôture pour dossier cohérent : garanties de ${data.valeurFmt}${p ? ` (prime payée : ${p})` : ""} adaptées au risque et au profil (${data.profNaturelle}); rien à signaler.`
       ], data, "SCEN_01_GEN");
     },
     noteInvestigationTemplate: (data, rule) =>
@@ -145,24 +145,24 @@ export const AML_SCENARIOS = [
       if (data.codeBranche === "A") {
         return pickPhrase([
           hasBien
-            ? `Clôture pour prime Auto cohérente (${data.valeurFmt}) au regard de la valeur assurée du véhicule (${data.valeurBienFmt}) et du profil (${data.profNaturelle}) — rien à signaler.`
-            : `Clôture pour prime Auto régulière (${data.valeurFmt}) compatible avec la formule souscrite et le profil (${data.profNaturelle}) — rien à signaler.`,
+            ? `Clôture pour prime Auto cohérente (${data.valeurFmt}) au regard de la valeur assurée du véhicule (${data.valeurBienFmt}) et du profil (${data.profNaturelle}); rien à signaler.`
+            : `Clôture pour prime Auto régulière (${data.valeurFmt}) compatible avec la formule souscrite et le profil (${data.profNaturelle}); rien à signaler.`,
           hasBien
-            ? `Cotisation Auto (${data.valeurFmt}) en rapport avec le capital du véhicule (${data.valeurBienFmt}) et la situation du client (${data.profNaturelle}) — rien à déclarer.`
-            : `Cotisation de ${data.valeurFmt} sur ce ${data.produitCourt} en phase avec le tarif et l'activité du client (${data.profNaturelle}) — rien à déclarer.`,
+            ? `Cotisation Auto (${data.valeurFmt}) en rapport avec le capital du véhicule (${data.valeurBienFmt}) et la situation du client (${data.profNaturelle}); rien à déclarer.`
+            : `Cotisation de ${data.valeurFmt} sur ce ${data.produitCourt} en phase avec le tarif et l'activité du client (${data.profNaturelle}); rien à déclarer.`,
           hasSeniority && hasBien
-            ? `Clôture sans suite : prime (${data.valeurFmt}) sur contrat auto suivi depuis ${data.anciennete.year} cohérente avec le véhicule (${data.valeurBienFmt}) et le profil (${data.profNaturelle}) — RAS.`
+            ? `Clôture sans suite : prime (${data.valeurFmt}) sur contrat auto suivi depuis ${data.anciennete.year} cohérente avec le véhicule (${data.valeurBienFmt}) et le profil (${data.profNaturelle}); RAS.`
             : hasBien
-              ? `Clôture sans suite : tarif Auto (${data.valeurFmt}) adapté à la valeur du véhicule (${data.valeurBienFmt}) et au profil (${data.profNaturelle}) — RAS.`
-              : `Clôture sans suite : prime (${data.valeurFmt}) conforme au contrat auto souscrit par ce client (${data.profNaturelle}) — RAS.`
+              ? `Clôture sans suite : tarif Auto (${data.valeurFmt}) adapté à la valeur du véhicule (${data.valeurBienFmt}) et au profil (${data.profNaturelle}); RAS.`
+              : `Clôture sans suite : prime (${data.valeurFmt}) conforme au contrat auto souscrit par ce client (${data.profNaturelle}); RAS.`
         ], data, "SCEN_02_AUTO");
       }
       return pickPhrase([
         hasBien
-          ? `Clôture pour opération régulière : prime (${data.valeurFmt}) cohérente avec le bien garanti (${data.valeurBienFmt}) et le profil (${data.profNaturelle}) — rien à signaler.`
-          : `Clôture pour opération régulière : prime (${data.valeurFmt}) en adéquation avec le tarif du ${data.produitCourt} et le profil (${data.profNaturelle}) — rien à signaler.`,
-        `Cotisation (${data.valeurFmt}) cohérente avec le risque couvert sur ce ${data.produitCourt} et la situation du client (${data.profNaturelle}) — rien à déclarer.`,
-        `Clôture sans suite : prime (${data.valeurFmt}) justifiée par le tarif du ${data.produitCourt}, profil (${data.profNaturelle}) conforme — RAS.`
+          ? `Clôture pour opération régulière : prime (${data.valeurFmt}) cohérente avec le bien garanti (${data.valeurBienFmt}) et le profil (${data.profNaturelle}); rien à signaler.`
+          : `Clôture pour opération régulière : prime (${data.valeurFmt}) en adéquation avec le tarif du ${data.produitCourt} et le profil (${data.profNaturelle}); rien à signaler.`,
+        `Cotisation (${data.valeurFmt}) cohérente avec le risque couvert sur ce ${data.produitCourt} et la situation du client (${data.profNaturelle}); rien à déclarer.`,
+        `Clôture sans suite : prime (${data.valeurFmt}) justifiée par le tarif du ${data.produitCourt}, profil (${data.profNaturelle}) conforme; RAS.`
       ], data, "SCEN_02");
     },
     noteInvestigationTemplate: (data, rule) =>
@@ -195,11 +195,11 @@ export const AML_SCENARIOS = [
       { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 50000000, seuilDT: 50000, label: "G4 - Risque Élevé" },
     ],
     motifClotureTemplate: (data) => pickPhrase([
-      `Clôture pour rachat justifié (${data.valeurFmt}) : ancienneté du ${data.produitCourt} vérifiée, fonds virés au souscripteur — rien à signaler.`,
-      `Opération de rachat (${data.valeurFmt}) cohérente avec l'épargne constituée, règlement vers le titulaire — rien à déclarer.`
+      `Clôture pour rachat justifié (${data.valeurFmt}) : ancienneté du ${data.produitCourt} vérifiée, fonds virés au souscripteur; rien à signaler.`,
+      `Opération de rachat (${data.valeurFmt}) cohérente avec l'épargne constituée, règlement vers le titulaire; rien à déclarer.`
     ], data, "SCEN_03"),
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Rachat sur contrat d'assurance vie ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Rachat de ${data.valeurFmt} supérieur au seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. ANALYSE KYC : Ancienneté du contrat, motif du rachat, RIB bénéficiaire vérifié et traçabilité des primes de ${data.produit}.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Rachat sur contrat d'assurance vie ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Rachat de ${data.valeurFmt} supérieur au seuil de ${rule.seuilDT.toLocaleString('fr-FR', { useGrouping: 'always' })} DT.\n3. ANALYSE KYC : Ancienneté du contrat, motif du rachat, RIB bénéficiaire vérifié et traçabilité des primes de ${data.produit}.`
   },
   {
     id: 4,
@@ -221,8 +221,8 @@ export const AML_SCENARIOS = [
       { id: 1, label: "Ressortissant ou résident d'un pays sous surveillance renforcée / liste noire du GAFI", seuilDT: 0 }
     ],
     motifClotureTemplate: (data) => pickPhrase([
-      `Clôture pour faux positif : client résidant et actif en Tunisie (${data.profNaturelle}), criblage sanctions négatif — rien à déclarer.`,
-      `Résidence fiscale et activité établies en Tunisie (${data.profNaturelle}), aucune correspondance sanctions / PPE — rien à signaler.`
+      `Clôture pour faux positif : client résidant et actif en Tunisie (${data.profNaturelle}), criblage sanctions négatif; rien à déclarer.`,
+      `Résidence fiscale et activité établies en Tunisie (${data.profNaturelle}), aucune correspondance sanctions / PPE; rien à signaler.`
     ], data, "SCEN_04"),
     noteInvestigationTemplate: (data) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Souscription du produit ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Alerte GAFI / Pays à haut risque (${data.pays}).\n3. DILIGENCES RENFORCÉES : Application article 20 règlement CGA n°2019-02. Ayant droit économique vérifié, absence de statut PEP/PPE, criblage listes sanctions gel des avoirs négatif pour le contrat ${data.produit}.`
@@ -250,8 +250,8 @@ export const AML_SCENARIOS = [
     motifClotureTemplate: (data) => {
       const p = data.primeFmt;
       return pickPhrase([
-        `Clôture pour opération cohérente : relèvement du capital (${data.valeurFmt})${p ? ` et prime versée de ${p}` : ""} justifiés par l'épargne (${data.profNaturelle}) — rien à signaler.`,
-        `Hausse de capital (${data.valeurFmt})${p ? ` pour un versement de ${p}` : ""} en phase avec l'évolution patrimoniale (${data.profNaturelle}) — rien à déclarer.`
+        `Clôture pour opération cohérente : relèvement du capital (${data.valeurFmt})${p ? ` et prime versée de ${p}` : ""} justifiés par l'épargne (${data.profNaturelle}); rien à signaler.`,
+        `Hausse de capital (${data.valeurFmt})${p ? ` pour un versement de ${p}` : ""} en phase avec l'évolution patrimoniale (${data.profNaturelle}); rien à déclarer.`
       ], data, "SCEN_05");
     },
     noteInvestigationTemplate: (data, rule) =>
@@ -277,8 +277,8 @@ export const AML_SCENARIOS = [
       { id: 1, seuilJours: 90, label: "Délai entre date de souscription et date de rachat < 90 jours" }
     ],
     motifClotureTemplate: (data) => pickPhrase([
-      `Clôture sur justificatif : rachat anticipé (${data.delai_jours || '< 90'} j) motivé par un besoin documenté, reversé au compte d'origine — rien à déclarer.`,
-      `Désengagement rapide (${data.delai_jours || '< 90'} j) justifié sur pièces, remboursement tracé vers l'émetteur initial — rien à signaler.`
+      `Clôture sur justificatif : rachat anticipé (${data.delai_jours || '< 90'} j) motivé par un besoin documenté, reversé au compte d'origine; rien à déclarer.`,
+      `Désengagement rapide (${data.delai_jours || '< 90'} j) justifié sur pièces, remboursement tracé vers l'émetteur initial; rien à signaler.`
     ], data, "SCEN_06"),
     noteInvestigationTemplate: (data) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Rachat précoce sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Rachat total intervenu ${data.delai_jours || '< 90'} jours après souscription.\n3. INVESTIGATION : Justificatifs du motif de désengagement rapide sur le produit ${data.produit} et traçabilité des versements initiaux.`
@@ -303,8 +303,8 @@ export const AML_SCENARIOS = [
       { id: 1, kpiName: "count_contract_last_modification_dateeqDatedencaissement_gt3", seuilCount: 3, label: "Plus de 3 modifications de bénéficiaire (KPI > 3)" }
     ],
     motifClotureTemplate: (data) => pickPhrase([
-      `Clôture pour situation familiale justifiée : modifications de bénéficiaire documentées sur pièces — rien à signaler.`,
-      `Désignations successives expliquées par un changement familial justifié au dossier — rien à déclarer.`
+      `Clôture pour situation familiale justifiée : modifications de bénéficiaire documentées sur pièces; rien à signaler.`,
+      `Désignations successives expliquées par un changement familial justifié au dossier; rien à déclarer.`
     ], data, "SCEN_07"),
     noteInvestigationTemplate: (data) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Clause bénéficiaire du contrat ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Changements successifs de bénéficiaire (> 3).\n3. CONTRÔLE : Examen des actes d'état civil justifiant chaque désignation au titre du produit ${data.produit}.`
@@ -332,13 +332,13 @@ export const AML_SCENARIOS = [
     motifClotureTemplate: (data) => {
       const p = data.primeFmt;
       return pickPhrase([
-        `Clôture pour dossier cohérent : valeur assurée (${data.valeurFmt})${p ? `, prime payée de ${p}` : ""} en rapport avec le bien garanti et le profil (${data.profNaturelle}) — rien à signaler.`,
-        `Capital habitation (${data.valeurFmt})${p ? ` pour une cotisation de ${p}` : ""} conforme à l'expertise du logement et au profil (${data.profNaturelle}) — rien à déclarer.`,
-        `Clôture sans suite : garanties (${data.valeurFmt}${p ? `, prime réglée de ${p}` : ""}) justifiées par le bien assuré, client (${data.profNaturelle}) — RAS.`
+        `Clôture pour dossier cohérent : valeur assurée (${data.valeurFmt})${p ? `, prime payée de ${p}` : ""} en rapport avec le bien garanti et le profil (${data.profNaturelle}); rien à signaler.`,
+        `Capital habitation (${data.valeurFmt})${p ? ` pour une cotisation de ${p}` : ""} conforme à l'expertise du logement et au profil (${data.profNaturelle}); rien à déclarer.`,
+        `Clôture sans suite : garanties (${data.valeurFmt}${p ? `, prime réglée de ${p}` : ""}) justifiées par le bien assuré, client (${data.profNaturelle}); RAS.`
       ], data, "SCEN_08");
     },
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Contrat multirisque habitation ${data.libelleProduit || data.produit} (Police n°${data.police}${data.quittance ? `, Quittance n°${data.quittance}` : ''}, ${data.agence}).\n2. DÉCLENCHEUR : Capital garanti (${data.valeurFmt}) ${data.depasseSeuil === false ? 'examiné au regard du' : 'supérieur au'} seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. CONTRÔLE : Titre de propriété et cohérence de l'expertise pour le logement couvert par le produit ${data.produit}.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Contrat multirisque habitation ${data.libelleProduit || data.produit} (Police n°${data.police}${data.quittance ? `, Quittance n°${data.quittance}` : ''}, ${data.agence}).\n2. DÉCLENCHEUR : Capital garanti (${data.valeurFmt}) ${data.depasseSeuil === false ? 'examiné au regard du' : 'supérieur au'} seuil de ${rule.seuilDT.toLocaleString('fr-FR', { useGrouping: 'always' })} DT.\n3. CONTRÔLE : Titre de propriété et cohérence de l'expertise pour le logement couvert par le produit ${data.produit}.`
   },
   {
     id: 9,
@@ -359,8 +359,8 @@ export const AML_SCENARIOS = [
       { id: 1, seuilDureeAnnees: 3, seuilContrats: 3, label: "Souscription de multiples contrats de vie (≥ 3 contrats) dans un délai ≤ 3 ans" }
     ],
     motifClotureTemplate: (data) => pickPhrase([
-      `Clôture pour projets familiaux distincts : polices multiples cohérentes avec l'épargne du client (${data.profNaturelle}) — rien à signaler.`,
-      `Cumul des souscriptions adapté aux revenus déclarés (${data.profNaturelle}) — rien à déclarer.`
+      `Clôture pour projets familiaux distincts : polices multiples cohérentes avec l'épargne du client (${data.profNaturelle}); rien à signaler.`,
+      `Cumul des souscriptions adapté aux revenus déclarés (${data.profNaturelle}); rien à déclarer.`
     ], data, "SCEN_09"),
     noteInvestigationTemplate: (data) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Polices multiples souscrites en ${data.libelleProduit || data.produit} (≥ 3 contrats sur 3 ans).\n2. DÉCLENCHEUR : Multiplication des souscriptions vie sur court délai.\n3. CONTRÔLE : Cumul des primes et adéquation avec les capacités d'épargne réelles du sociétaire pour ${data.produit}.`
@@ -391,9 +391,9 @@ export const AML_SCENARIOS = [
       }
     ],
     motifClotureTemplate: (data) => pickPhrase([
-      `Clôture pour opération conforme : encaissement espèces (${data.valeurFmt}) compatible avec le profil (${data.profNaturelle}), aucun fractionnement — rien à signaler.`,
-      `Règlement comptant de ${data.valeurFmt} justifié par l'activité (${data.profNaturelle}) sur ce ${data.produitCourt} — rien à déclarer.`,
-      `Clôture sans suite : versement espèces (${data.valeurFmt}) cohérent avec les flux du client (${data.profNaturelle}) — RAS.`
+      `Clôture pour opération conforme : encaissement espèces (${data.valeurFmt}) compatible avec le profil (${data.profNaturelle}), aucun fractionnement; rien à signaler.`,
+      `Règlement comptant de ${data.valeurFmt} justifié par l'activité (${data.profNaturelle}) sur ce ${data.produitCourt}; rien à déclarer.`,
+      `Clôture sans suite : versement espèces (${data.valeurFmt}) cohérent avec les flux du client (${data.profNaturelle}); RAS.`
     ], data, "SCEN_10"),
     noteInvestigationTemplate: (data) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Encaissement au comptant sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Paiement en liquidités de ${data.valeurFmt} (seuil légal 5 000 DT - Loi 2015-26).\n3. CONTRÔLE : Justification des espèces, cohérence avec la profession ${data.professionKyc || data.profession} et proportionnalité de la prime pour le produit ${data.produit}.`
@@ -426,12 +426,12 @@ export const AML_SCENARIOS = [
     motifClotureTemplate: (data) => {
       const p = data.primeFmt;
       return pickPhrase([
-        `Clôture pour dossier cohérent : capital au terme (${data.valeurFmt})${p ? ` avec une prime payée de ${p}` : ""} proportionné au profil (${data.profNaturelle}) — rien à signaler.`,
-        `Montant garanti (${data.valeurFmt})${p ? ` pour une cotisation de ${p}` : ""} en phase avec l'effort d'épargne (${data.profNaturelle}) — rien à déclarer.`
+        `Clôture pour dossier cohérent : capital au terme (${data.valeurFmt})${p ? ` avec une prime payée de ${p}` : ""} proportionné au profil (${data.profNaturelle}); rien à signaler.`,
+        `Montant garanti (${data.valeurFmt})${p ? ` pour une cotisation de ${p}` : ""} en phase avec l'effort d'épargne (${data.profNaturelle}); rien à déclarer.`
       ], data, "SCEN_11");
     },
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Capitalisation / Épargne ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Capital en fin de contrat de ${data.valeurFmt} supérieur au seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. ANALYSE : Solvabilité de l'adhérent et conformité de la clause bénéficiaire sur le contrat ${data.produit}.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Capitalisation / Épargne ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Capital en fin de contrat de ${data.valeurFmt} supérieur au seuil de ${rule.seuilDT.toLocaleString('fr-FR', { useGrouping: 'always' })} DT.\n3. ANALYSE : Solvabilité de l'adhérent et conformité de la clause bénéficiaire sur le contrat ${data.produit}.`
   },
   {
     id: 12,
@@ -459,11 +459,11 @@ export const AML_SCENARIOS = [
       { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 3000000, seuilDT: 3000, label: "G4 - Risque Élevé" },
     ],
     motifClotureTemplate: (data) => pickPhrase([
-      `Clôture pour versements réguliers : primes (${data.valeurFmt}) en ligne avec les capacités d'épargne (${data.profNaturelle}) — rien à signaler.`,
-      `Cumul des versements (${data.valeurFmt}) cohérent avec les revenus du souscripteur (${data.profNaturelle}) — rien à déclarer.`
+      `Clôture pour versements réguliers : primes (${data.valeurFmt}) en ligne avec les capacités d'épargne (${data.profNaturelle}); rien à signaler.`,
+      `Cumul des versements (${data.valeurFmt}) cohérent avec les revenus du souscripteur (${data.profNaturelle}); rien à déclarer.`
     ], data, "SCEN_12"),
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Primes versées sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Primes cumulées de ${data.valeurFmt} excédant le seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. CONTRÔLE : Adéquation des versements avec les justificatifs de revenus pour le produit ${data.produit}.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Primes versées sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Primes cumulées de ${data.valeurFmt} excédant le seuil de ${rule.seuilDT.toLocaleString('fr-FR', { useGrouping: 'always' })} DT.\n3. CONTRÔLE : Adéquation des versements avec les justificatifs de revenus pour le produit ${data.produit}.`
   },
   {
     id: 13,
@@ -494,8 +494,8 @@ export const AML_SCENARIOS = [
       }
     ],
     motifClotureTemplate: (data) => pickPhrase([
-      `Clôture pour avance contractuelle (${data.valeurFmt}) conforme et motivée par un besoin ponctuel — rien à signaler.`,
-      `Demande d'avance (${data.valeurFmt}) justifiée sur un contrat régulier, client connu — rien à déclarer.`
+      `Clôture pour avance contractuelle (${data.valeurFmt}) conforme et motivée par un besoin ponctuel; rien à signaler.`,
+      `Demande d'avance (${data.valeurFmt}) justifiée sur un contrat régulier, client connu; rien à déclarer.`
     ], data, "SCEN_13"),
     noteInvestigationTemplate: (data) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Demande d'avance sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Avance de ${data.valeurFmt} sur contrat vie.\n3. CONTRÔLE : Respect des critères d'avance sur ${data.produit} et régularité des flux antérieurs.`

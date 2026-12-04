@@ -269,16 +269,16 @@ export function resolveAgencyInfo(rawCode) {
 
   let labelAvecDelegation = nomComplet;
   if (!isSiege && delegationClean) {
-    labelAvecDelegation = `${nomComplet} — Délégation ${delegationClean}`;
+    labelAvecDelegation = `${nomComplet}, Délégation ${delegationClean}`;
   } else if (!isSiege && gouvernoratClean) {
     labelAvecDelegation = `${nomComplet} (${gouvernoratClean})`;
   }
 
   const displayWithCode = !isSiege && delegationClean
-    ? `${entry.code} — ${nomComplet} (Délégation ${delegationClean})`
+    ? `${entry.code} - ${nomComplet} (Délégation ${delegationClean})`
     : !isSiege && gouvernoratClean
-      ? `${entry.code} — ${nomComplet} (${gouvernoratClean})`
-      : `${entry.code} — ${nomComplet}`;
+      ? `${entry.code} - ${nomComplet} (${gouvernoratClean})`
+      : `${entry.code} - ${nomComplet}`;
 
   return {
     found: true,
