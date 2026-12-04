@@ -16,7 +16,22 @@ Le socle actuel des 13 scénarios repose sur une base réglementaire solide et c
 
 ---
 
-## 2. Commentaire détaillé par scénario & pistes d'amélioration
+## 2. Définition des groupes de statuts professionnels (G1 à G4) et niveaux de risque
+
+Dans RegTools, les seuils des scénarios chiffrés (`SCEN_01`, `SCEN_02`, `SCEN_03`, `SCEN_08`, `SCEN_11`, `SCEN_12`) sont calibrés selon **4 groupes de statuts professionnels (`G1` à `G4`)** et deux niveaux de risque client (**`RM/RF`** : Risque Normal / Modéré / Faible, et **`RE`** : Risque Élevé) :
+
+| Groupe | Statuts professionnels rattachés | Capitaux (`S01` / `S11`) `RM/RF` \| `RE` | Primes (`S02` / `S12`) `RM/RF` \| `RE` | Rachat Vie (`S03`) `RM/RF` \| `RE` | Capital Habitation (`S08`) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **G1** (`groupe1`) | **Élève, Étudiant, Sans profession, Travailleur indépendant** | 50 000 DT \| 30 000 DT | 1 000 DT \| 400 DT | 20 000 DT \| 10 000 DT | 400 000 DT |
+| **G2** (`groupe2`) | **Salarié, Fonctionnaire** *(catégorie appliquée par défaut si statut hors G1/G3/G4)* | 150 000 DT \| 80 000 DT | 2 500 DT \| 1 000 DT | 30 000 DT \| 15 000 DT | 800 000 DT |
+| **G3** (`groupe3`) | **Retraité** | 200 000 DT \| 160 000 DT | 3 000 DT \| 2 000 DT | 50 000 DT \| 30 000 DT | 400 000 DT *(repli)* |
+| **G4** (`groupe4`) | **Chef d'Entreprise, Profession Libérale** *(Médecin, Docteur, Avocat, Pharmacien, Architecte, Notaire, Expert)*, **Personne Morale (`PM`)** | 500 000 DT \| 200 000 DT | 6 000 DT \| 3 000 DT | 100 000 DT \| 50 000 DT | 1 000 000 DT |
+
+> **Précision métier :** G1, G2, G3 et G4 représentent des **statuts socio-économiques** (capacité financière présumée) et non les intitulés détaillés des professions. Un salarié (`G2`) ou un avocat (`G4`) aura ainsi des seuils différents d'un travailleur indépendant (`G1`), tandis que son activité exacte provient de la nomenclature RegTools.
+
+---
+
+## 3. Commentaire détaillé par scénario & pistes d'amélioration
 
 ### Famille A — Scénarios Non-Vie / IRDS basés sur les seuils (`SCEN_01`, `SCEN_02`, `SCEN_08`)
 
@@ -113,7 +128,7 @@ C'est la **famille la plus stratégique sur le plan LCB-FT**, car les contrats d
 
 ---
 
-## 3. Qualité des données & Référentiels : un levier majeur d'amélioration
+## 4. Qualité des données & Référentiels : un levier majeur d'amélioration
 
 L'efficacité des 13 scénarios dépend directement de la qualité des données entrantes :
 
@@ -126,7 +141,7 @@ L'efficacité des 13 scénarios dépend directement de la qualité des données 
 
 ---
 
-## 4. Synthèse de la feuille de route recommandée
+## 5. Synthèse de la feuille de route recommandée
 
 | Horizon | Action recommandée | Impact opérationnel attendu |
 | :--- | :--- | :--- |
