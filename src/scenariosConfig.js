@@ -76,37 +76,38 @@ export const AML_SCENARIOS = [
       { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 200000000, seuilDT: 200000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Élevé" },
     ],
     motifClotureTemplate: (data) => {
+      const p = data.primeFmt;
       if (data.estCumulMultiContrats) {
         return pickPhrase([
-          `Cumul de capitaux (${data.valeurFmt}) réparti sur les contrats actifs du client (${data.profNaturelle}), cohérence vérifiée.`,
-          `Somme des capitaux (${data.valeurFmt}) justifiée par le portefeuille multi-contrats du sociétaire (${data.profNaturelle}).`,
-          `Ensemble des garanties Non-Vie (${data.valeurFmt}) en adéquation avec la situation du client (${data.profNaturelle}).`
+          `Cumul de capitaux (${data.valeurFmt}) réparti sur les contrats actifs du client (${data.profNaturelle})${p ? `, prime payée de ${p}` : ""}, cohérence vérifiée.`,
+          `Somme des capitaux (${data.valeurFmt}) justifiée par le portefeuille multi-contrats du sociétaire (${data.profNaturelle})${p ? `, quittance réglée de ${p}` : ""}.`,
+          `Ensemble des garanties Non-Vie (${data.valeurFmt})${p ? ` pour une prime encaissée de ${p}` : ""}, en adéquation avec la situation du client (${data.profNaturelle}).`
         ], data, "SCEN_01_CUMUL");
       }
       if (data.codeBranche === "B") {
-        const hasModestPrime = data.primeDinars > 0 && data.primeDinars <= 400 && data.primeFmt;
+        const hasModestPrime = data.primeDinars > 0 && data.primeDinars <= 400 && p;
         const hasSeniority = data.anciennete && data.anciennete.ageYears >= 2;
         return pickPhrase([
-          hasSeniority && hasModestPrime
-            ? `Police habitation ouverte depuis ${data.anciennete.year} à prime annuelle modique (${data.primeFmt}), garanties du pack cohérentes avec le profil (${data.profNaturelle}).`
+          hasSeniority && p
+            ? `Police habitation ouverte depuis ${data.anciennete.year}${hasModestPrime ? " à prime annuelle modique" : " avec une prime payée"} de ${p}, garanties du pack (${data.valeurFmt}) cohérentes avec le profil (${data.profNaturelle}).`
             : null,
-          hasModestPrime
-            ? `Couverture habitation Beyti (${data.valeurFmt} de garanties forfaitaires pour ${data.primeFmt} de prime), profil client (${data.profNaturelle}) cohérent.`
+          p
+            ? `Couverture habitation Beyti (${data.valeurFmt} de garanties forfaitaires pour une prime payée de ${p}), profil client (${data.profNaturelle}) cohérent.`
             : null,
           data.valeurBienFmt && data.valeurBienDinars > 0
-            ? `Garanties forfaitaires liées à la formule habitation (bien déclaré ${data.valeurBienFmt}), activité de ${data.profNaturelle} vérifiée.`
+            ? `Garanties forfaitaires (${data.valeurFmt}, bien déclaré ${data.valeurBienFmt})${p ? ` et prime réglée de ${p}` : ""}, activité de ${data.profNaturelle} vérifiée.`
             : null,
-          `Alerte liée aux capitaux cumulés du pack habitation (${data.valeurFmt}), cohérents avec le foyer et la profession (${data.profNaturelle}).`,
-          `Montant garanti (${data.valeurFmt}) propre au barème de la formule habitation souscrite, client (${data.profNaturelle}) sans anomalie.`
+          `Capitaux cumulés du pack habitation (${data.valeurFmt})${p ? ` pour une prime payée de ${p}` : ""}, cohérents avec le foyer et la profession (${data.profNaturelle}).`,
+          `Montant garanti (${data.valeurFmt}) propre au barème de la formule habitation${p ? ` (prime réglée : ${p})` : ""}, client (${data.profNaturelle}) sans anomalie.`
         ], data, "SCEN_01_HAB");
       }
       const hasSeniority = data.anciennete && data.anciennete.ageYears >= 2;
       return pickPhrase([
         hasSeniority
-          ? `Contrat suivi depuis ${data.anciennete.year}, capitaux assurés (${data.valeurFmt}) cohérents avec le bien garanti et l'activité (${data.profNaturelle}).`
+          ? `Contrat suivi depuis ${data.anciennete.year}, capitaux assurés (${data.valeurFmt})${p ? ` et prime payée de ${p}` : ""} cohérents avec le bien garanti (${data.profNaturelle}).`
           : null,
-        `Capitaux assurés (${data.valeurFmt}) en adéquation avec la valeur du bien garanti et le profil de ${data.profNaturelle}.`,
-        `Couverture de ${data.valeurFmt} justifiée par le risque déclaré sur ce ${data.produitCourt} et la situation du client (${data.profNaturelle}).`
+        `Capitaux assurés (${data.valeurFmt})${p ? ` pour une prime réglée de ${p}` : ""} en adéquation avec la valeur du bien garanti et le profil (${data.profNaturelle}).`,
+        `Couverture de ${data.valeurFmt}${p ? ` (prime encaissée de ${p})` : ""} justifiée par le risque déclaré sur ce ${data.produitCourt} et la situation du client (${data.profNaturelle}).`
       ], data, "SCEN_01_GEN");
     },
     noteInvestigationTemplate: (data, rule) =>
@@ -224,10 +225,13 @@ export const AML_SCENARIOS = [
       { id: 1, risqueEleve: false, multiplicateur: 2, label: "Ratio capital > 2x Capital précédent (Risque Normal/Modéré)" },
       { id: 2, risqueEleve: true, multiplicateur: 1.25, label: "Ratio capital > 1.25x Capital précédent (Risque Élevé)" }
     ],
-    motifClotureTemplate: (data) => pickPhrase([
-      `Relèvement du capital (${data.valeurFmt}) justifié par l'épargne constituée et les justificatifs fournis (${data.profNaturelle}).`,
-      `Hausse de capital (${data.valeurFmt}) cohérente avec l'évolution patrimoniale de ${data.nom} (${data.profNaturelle}).`
-    ], data, "SCEN_05"),
+    motifClotureTemplate: (data) => {
+      const p = data.primeFmt;
+      return pickPhrase([
+        `Relèvement du capital (${data.valeurFmt})${p ? ` et prime versée de ${p}` : ""} justifiés par l'épargne constituée (${data.profNaturelle}).`,
+        `Hausse de capital (${data.valeurFmt})${p ? ` pour un versement de ${p}` : ""} cohérente avec l'évolution patrimoniale de ${data.nom} (${data.profNaturelle}).`
+      ], data, "SCEN_05");
+    },
     noteInvestigationTemplate: (data, rule) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Avenant de capitaux sur le contrat ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Augmentation substantielle de capitaux (ratio > x${rule.multiplicateur}).\n3. CONTRÔLE : Provenance des nouveaux capitaux injectés sur le produit ${data.produit} et absence d'anomalie LCB-FT.`
   },
@@ -303,11 +307,14 @@ export const AML_SCENARIOS = [
       { id: 2, groupe: "groupe2", seuilMillimes: 800000000, seuilDT: 800000, label: "G2 (Salarié/Fonctionnaire) : Capital > 800 000 DT" },
       { id: 3, groupe: "groupe4", seuilMillimes: 1000000000, seuilDT: 1000000, label: "G4 (Chef d'entreprise / Prof libérale) : Capital > 1 000 000 DT" }
     ],
-    motifClotureTemplate: (data) => pickPhrase([
-      `Valeur assurée (${data.valeurFmt}) en rapport avec le bien immobilier garanti et les revenus du client (${data.profNaturelle}).`,
-      `Capital habitation (${data.valeurFmt}) cohérent avec l'expertise du logement et le profil (${data.profNaturelle}).`,
-      `Garanties souscrites (${data.valeurFmt}) justifiées par la consistance du bien assuré, client (${data.profNaturelle}) vérifié.`
-    ], data, "SCEN_08"),
+    motifClotureTemplate: (data) => {
+      const p = data.primeFmt;
+      return pickPhrase([
+        `Valeur assurée (${data.valeurFmt})${p ? ` et prime payée de ${p}` : ""} en rapport avec le bien immobilier garanti et les revenus du client (${data.profNaturelle}).`,
+        `Capital habitation (${data.valeurFmt})${p ? ` pour une cotisation de ${p}` : ""} cohérent avec l'expertise du logement et le profil (${data.profNaturelle}).`,
+        `Garanties souscrites (${data.valeurFmt}${p ? `, prime réglée de ${p}` : ""}) justifiées par la consistance du bien assuré, client (${data.profNaturelle}) vérifié.`
+      ], data, "SCEN_08");
+    },
     noteInvestigationTemplate: (data, rule) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Contrat multirisque habitation ${data.libelleProduit || data.produit} (Police n°${data.police}${data.quittance ? `, Quittance n°${data.quittance}` : ''}, ${data.agence}).\n2. DÉCLENCHEUR : Capital garanti (${data.valeurFmt}) ${data.depasseSeuil === false ? 'examiné au regard du' : 'supérieur au'} seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. CONTRÔLE : Titre de propriété et cohérence de l'expertise pour le logement couvert par le produit ${data.produit}.`
   },
@@ -394,10 +401,13 @@ export const AML_SCENARIOS = [
       { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 500000000, seuilDT: 500000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Normal/Modéré" },
       { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 200000000, seuilDT: 200000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Élevé" },
     ],
-    motifClotureTemplate: (data) => pickPhrase([
-      `Capital prévu au terme (${data.valeurFmt}) proportionné aux revenus du client (${data.profNaturelle}) et à la durée du contrat.`,
-      `Montant garanti (${data.valeurFmt}) cohérent avec l'effort d'épargne et l'activité de ${data.profNaturelle}.`
-    ], data, "SCEN_11"),
+    motifClotureTemplate: (data) => {
+      const p = data.primeFmt;
+      return pickPhrase([
+        `Capital prévu au terme (${data.valeurFmt})${p ? ` avec une prime payée de ${p}` : ""} proportionné aux revenus du client (${data.profNaturelle}) et à la durée du contrat.`,
+        `Montant garanti (${data.valeurFmt})${p ? ` pour une cotisation de ${p}` : ""} cohérent avec l'effort d'épargne et l'activité (${data.profNaturelle}).`
+      ], data, "SCEN_11");
+    },
     noteInvestigationTemplate: (data, rule) =>
       `1. OBJET DU CONTRÔLE & PRODUIT : Capitalisation / Épargne ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Capital en fin de contrat de ${data.valeurFmt} supérieur au seuil de ${rule.seuilDT.toLocaleString('fr-TN')} DT.\n3. ANALYSE : Solvabilité de l'adhérent et conformité de la clause bénéficiaire sur le contrat ${data.produit}.`
   },
