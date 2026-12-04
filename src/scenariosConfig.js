@@ -94,8 +94,8 @@ export const AML_SCENARIOS = [
           p
             ? `Couverture habitation Beyti (${data.valeurFmt} de garanties forfaitaires pour une prime payée de ${p}), profil (${data.profNaturelle}) cohérent — rien à déclarer.`
             : null,
-          data.valeurBienFmt && data.valeurBienDinars > 0
-            ? `Clôture pour opération conforme : garanties forfaitaires (${data.valeurFmt}, bien ${data.valeurBienFmt})${p ? `, prime réglée de ${p}` : ""}, profil (${data.profNaturelle}) — rien à signaler.`
+          p
+            ? `Clôture pour opération conforme : garanties forfaitaires habitation (${data.valeurFmt}) pour une prime réglée de ${p}, profil (${data.profNaturelle}) — rien à signaler.`
             : null,
           `Capitaux cumulés du pack habitation (${data.valeurFmt})${p ? ` pour une prime payée de ${p}` : ""}, cohérents avec le foyer (${data.profNaturelle}) — RAS.`,
           `Clôture sans suite : montant garanti (${data.valeurFmt}) propre au barème habitation${p ? ` (prime réglée : ${p})` : ""}, client (${data.profNaturelle}) — rien à déclarer.`
@@ -140,7 +140,7 @@ export const AML_SCENARIOS = [
       { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 3000000, seuilDT: 3000, label: "G4 - Risque Élevé" },
     ],
     motifClotureTemplate: (data) => {
-      const hasBien = data.valeurBienFmt && data.valeurBienDinars > 0;
+      const hasBien = !data.isHabitation && data.valeurBienFmt && data.valeurBienDinars > 0;
       const hasSeniority = data.anciennete && data.anciennete.ageYears >= 2;
       if (data.codeBranche === "A") {
         return pickPhrase([

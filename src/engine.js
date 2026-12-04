@@ -253,6 +253,7 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
     agenceInfo: agencyInfo,
     produit: productInfo.nomProduit,
     produitCourt: shortProductLabel(productInfo),
+    isHabitation: productInfo.codeBranche === "B" || String(productInfo.nomProduit || "").toLowerCase().includes("habitation") || String(productInfo.nomProduit || "").toLowerCase().includes("beyti") || String(client.IMMAT || "").toUpperCase().trim() === "MAISON",
     codeBranche: productInfo.codeBranche,
     codeProduit: productInfo.codeProduit,
     libelleProduit: productInfo.libelleComplet,
