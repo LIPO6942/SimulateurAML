@@ -1,4 +1,4 @@
-import { checkAlert, AML_SCENARIOS, getGroupe, mapGroupeKey, detectBranchAndSystem, resolveProductInfo, generateDecisionsForScenario, formatProfessionHuman, shortProductLabel, pickHumanVariant, extractSeniorityInfo } from './engine.js';
+import { checkAlert, AML_SCENARIOS, getGroupe, mapGroupeKey, detectBranchAndSystem, resolveProductInfo, generateDecisionsForScenario, formatProfessionHuman, shortProductLabel, pickHumanVariant, extractSeniorityInfo, evaluateStrongSuspicion, buildStrongSuspicionCTAFText } from './engine.js';
 import { resolveAgencyInfo } from './agencesMapping.js';
 
 // ─── GROQ AI SERVICE — Smart-AML Decision Support ──────────────────────────
@@ -773,6 +773,17 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     const effectiveCapNonVie = montantRegToolsDinars > 0 ? montantRegToolsDinars : capitalAssureDinars;
     const estCumulMultiContrats = montantRegToolsDinars > 0 && capitalAssureDinars > 0 && montantRegToolsDinars !== capitalAssureDinars;
 
+    const parseBoolField = (v) => {
+        if (typeof v === "boolean") return v;
+        const s = String(v || "").trim().toLowerCase();
+        return s === "true" || s === "1" || s === "oui" || s === "vrai" || s === "yes";
+    };
+    const paysRaw = getFieldCI(rawFields, "pays") || getFieldCI(rawFields, "PAYS") || getFieldCI(rawFields, "NAT_LIB") || "Tunisie";
+    const valeurRachatVal = parseMontantTnd(getFieldCI(rawFields, "VAL_RACHAT") ?? getFieldCI(rawFields, "RACHAT") ?? getFieldCI(rawFields, "valeurRachat"), 0);
+    const montantAvanceVal = parseMontantTnd(getFieldCI(rawFields, "MONTANT_AVANCE") ?? getFieldCI(rawFields, "AVANCE") ?? getFieldCI(rawFields, "montantAvance"), 0);
+    const modTypeRaw = getFieldCI(rawFields, "modification_type") || getFieldCI(rawFields, "TYPE_OP") || "";
+    const typeOpRaw = getFieldCI(rawFields, "typeOperation") || (valeurRachatVal > 0 ? "rachat" : montantAvanceVal > 0 ? "avance" : "souscription");
+
     // Évaluation via le moteur officiel des 13 scénarios
     const amlProfile = {
         nom,
@@ -793,7 +804,8 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         produitInfo: productInfo,
         branche: productInfo.branche,
         source_system: sourceSystem,
-        typeOperation: "souscription",
+        typeOperation: typeOpRaw,
+        modification_type: modTypeRaw,
         capitalAssure: effectiveCapNonVie,
         capitalAssureVie: branchDetected.isVie ? effectiveCapNonVie : 0,
         estCumulMultiContrats,
@@ -810,7 +822,22 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         quittance,
         agence,
         valeurBien: valBienDinars,
-        pays: getFieldCI(rawFields, "pays") || "Tunisie"
+        pays: paysRaw,
+        paysGafi: parseBoolField(getFieldCI(rawFields, "paysGafi") || getFieldCI(rawFields, "PAYS_GAFI")),
+        riskFactors: getFieldCI(rawFields, "riskFactors"),
+        valeurRachat: valeurRachatVal,
+        montantAvance: montantAvanceVal,
+        rachatMoins90j: parseBoolField(getFieldCI(rawFields, "rachatMoins90j") || getFieldCI(rawFields, "RACHAT_MOINS_90J")),
+        changementBeneficiaire: parseBoolField(getFieldCI(rawFields, "changementBeneficiaire") || getFieldCI(rawFields, "CHANGEMENT_BENEFICIAIRE")),
+        nbChangementsBeneficiaire: Number(getFieldCI(rawFields, "nbChangementsBeneficiaire") || getFieldCI(rawFields, "NB_MODIF_BENEF") || getFieldCI(rawFields, "count_contract_last_modification_dateeqDatedencaissement_gt3") || 0),
+        avanceMoins6Mois: parseBoolField(getFieldCI(rawFields, "avanceMoins6Mois") || getFieldCI(rawFields, "AVANCE_MOINS_6M")),
+        nbAvances12Mois: Number(getFieldCI(rawFields, "nbAvances12Mois") || getFieldCI(rawFields, "count_contract_avance_gt2_L12M") || 0),
+        nbContrats3Ans: Number(getFieldCI(rawFields, "nbContrats3Ans") || getFieldCI(rawFields, "NB_CONTRATS_3ANS") || 0),
+        souscriptionsMultiples: parseBoolField(getFieldCI(rawFields, "souscriptionsMultiples")),
+        augmentationCapital: Number(getFieldCI(rawFields, "augmentationCapital") || 0),
+        primesVieCumulees: parseMontantTnd(getFieldCI(rawFields, "primesVieCumulees") ?? getFieldCI(rawFields, "PRIMES_VIE_CUMULEES"), 0),
+        dateSouscription: getFieldCI(rawFields, "dateSouscription"),
+        dateOperation: getFieldCI(rawFields, "dateOperation")
     };
 
     const alertResults = checkAlert(amlProfile);
@@ -894,54 +921,105 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         if (inferredScen) triggeredAlerts = [inferredScen];
     }
 
-    let decision = "CLOTURE_SANS_SUITE";
-    let statutRegTools = "Clôturé";
+    const formatAlertRule = (alert) => {
+        if (!alert.valeurs) return `${alert.code} — ${alert.label}`;
+        if (alert.depasseSeuil === false && alert.seuil) {
+            return `${alert.code} — ${alert.label} (${alert.valeurs}, seuil réf. ${alert.seuil})`;
+        }
+        if (alert.seuil && !alert.seuil.includes("=") && !alert.seuil.includes("Déclenché")) {
+            return `${alert.code} — ${alert.label} (${alert.valeurs} > ${alert.seuil})`;
+        }
+        return `${alert.code} — ${alert.label} (${alert.valeurs})`;
+    };
+
+    const suspicionAssessment = evaluateStrongSuspicion(amlProfile, {
+        ...alertResults,
+        alertes: triggeredAlerts
+    });
+
+    let decision = suspicionAssessment.decision || "CLOTURE_SANS_SUITE";
+    let statutRegTools = suspicionAssessment.statutRegTools || "Clôturé";
     let niveauRisque = "FAIBLE";
     let coherence = "Excellente";
     let regleDeclenchee = triggeredAlerts.length > 0
-        ? triggeredAlerts.map(a => `${a.code} - ${a.label}`).join(" | ")
+        ? triggeredAlerts.map(formatAlertRule).join(" | ")
         : `Aucune alerte (conforme aux 13 scénarios)`;
     let points = [];
     let raisonCloture = "";
     let noteInvestigation = "";
     let motifSoupcon = "";
 
-    if (isEtudiantOuSansProf && (montantDinars > 1000 || depasseSeuilCash)) {
-        // CAS INCOHÉRENT : Sans profession / Étudiant avec prime importante
+    if (suspicionAssessment.niveau === 3) {
+        // NIVEAU 3 : SOUPÇON FORT (Faisceau d'indices concordants → Déclaration de Soupçon CTAF recommandée)
+        decision = "DECLARATION_SOUPCON";
+        statutRegTools = "Investigation";
+        niveauRisque = "CRITIQUE";
+        coherence = "Incohérente";
+        regleDeclenchee = triggeredAlerts.length > 0
+            ? triggeredAlerts.map(formatAlertRule).join(" | ")
+            : `Convergence d'indices LCB-FT (Soupçon fort)`;
+        points = [
+            `🔴 Niveau 3 — Soupçon fort caractérisé (${suspicionAssessment.motifs.length} critère${suspicionAssessment.motifs.length > 1 ? "s" : ""} cumulatif${suspicionAssessment.motifs.length > 1 ? "s" : ""}) : Déclaration de Soupçon CTAF recommandée.`,
+            ...suspicionAssessment.motifs.map(m => `Critère de soupçon fort : ${m}.`),
+            `Sociétaire : ${titre} ${nom} (${prof}, risque ${risqueOverride === "RE" ? "RE" : "RM/RF"}) · Agence : ${agencyInfo.displayWithCode}.`,
+            `Opération : ${productInfo.nomProduit} — prime de ${montantFmt} réglée en ${mode}${capitalAssureDinars > 0 ? `, capital garanti ${capitalAssureDinars.toLocaleString('fr-TN')} DT` : ""}.`
+        ];
+        raisonCloture = `NE PAS CLÔTURER — Convergence d'indices graves (${suspicionAssessment.motifs[0]}). Escalade conformité & DS CTAF recommandée (${agenceCourt}).`;
+        noteInvestigation = `1. OBJET DU CONTRÔLE & PRODUIT :
+Examen prioritaire sur la quittance n°${quittance} du contrat ${productInfo.libelleComplet} (Police n°${police}, ${agenceNote}) pour un règlement de ${montantFmt} (${mode}).
+
+2. SCÉNARIOS RÉGLEMENTAIRES DÉCLENCHÉS :
+${triggeredAlerts.length > 0 ? triggeredAlerts.map(a => `- ${formatAlertRule(a)}`).join("\n") : "- Convergence comportementale et financière atypique"}
+
+3. CRITÈRES DE SOUPÇON FORT & RED FLAGS :
+${suspicionAssessment.motifs.map(m => `- ${m}`).join("\n")}
+
+4. DÉCISION DE CONFORMITÉ (ESCALADE DS) :
+Blocage de clôture dans RegTools (statut Investigation). La convergence de ces critères justifie la soumission d'une Déclaration de Soupçon (DS) à la CTAF via goAML (Article 20 de la Loi n°2015-26).`;
+        motifSoupcon = buildStrongSuspicionCTAFText(amlProfile, triggeredAlerts, suspicionAssessment);
+
+    } else if (suspicionAssessment.niveau === 2 || (isEtudiantOuSansProf && (montantDinars > 1000 || depasseSeuilCash))) {
+        // NIVEAU 2 : INVESTIGATION REQUISE (Vérification documentaire / origine des fonds avant décision de DS)
         decision = "INVESTIGATION_REQUISE";
         statutRegTools = "Investigation";
-        niveauRisque = "ELEVE";
-        coherence = "Incohérente";
-        regleDeclenchee = depasseSeuilCash
-            ? `Scénario 10: Paiement en espèces > 5 000 DT (${montantFmt})`
-            : `Montant atypique pour profil sans revenu connu (${montantFmt})`;
+        const isHighProfile = risqueOverride === "RE" || isEtudiantOuSansProf || triggeredAlerts.some(a => a.code === "SCEN_04");
+        niveauRisque = isHighProfile ? "ELEVE" : "MOYEN";
+        coherence = isEtudiantOuSansProf ? "Incohérente" : "À vérifier";
+        if (triggeredAlerts.length === 0) {
+            regleDeclenchee = depasseSeuilCash
+                ? `Scénario 10: Paiement en espèces > 5 000 DT (${montantFmt})`
+                : `Montant atypique pour profil sans revenu connu (${montantFmt})`;
+        }
+        const motifsNiv2 = suspicionAssessment.motifs.length > 0
+            ? suspicionAssessment.motifs
+            : [`Prime de ${montantFmt} atypique pour le profil déclaré (${prof}) — justificatif d'origine des fonds requis`];
         points = [
-            `Règlement au comptant de ${montantFmt}${montantMillimesStr} pour le produit ${productInfo.nomProduit} (profil sans profession ou étudiant).`,
-            `Incohérence manifeste : profil déclaré (${prof}) incompatible avec le règlement d'une telle prime.`,
-            `Origine des fonds non documentée : suspicion d'interposition de tiers ou de prêt de nom.`,
-            `Vérification documentaire requise : demander une attestation de provenance des fonds et pièce KYC actualisée.`
+            `🟠 Niveau 2 — Investigation requise : vérification documentaire en agence nécessaire avant toute décision de DS.`,
+            ...motifsNiv2.map(m => `Point d'attention : ${m}.`),
+            `Produit & Agence : ${productInfo.libelleComplet || productInfo.nomProduit} · ${agencyInfo.displayWithCode}.`,
+            `Opération : prime de ${montantFmt}${montantMillimesStr} en ${mode}${capitalAssureDinars > 0 ? ` (capital ${capitalAssureDinars.toLocaleString('fr-TN')} DT)` : ""}.`
         ];
-        raisonCloture = `Règlement de ${montantFmt} atypique pour un profil ${profNaturelle} — justificatif d'origine des fonds demandé (${agenceCourt}).`;
+        raisonCloture = isEtudiantOuSansProf
+            ? `Règlement de ${montantFmt} atypique pour un profil ${profNaturelle} — justificatif d'origine des fonds demandé (${agenceCourt}).`
+            : `Vérification documentaire requise auprès de ${agenceCourt} (${motifsNiv2[0]}) avant clôture ou escalade.`;
         noteInvestigation = `1. OBJET DU CONTRÔLE & PRODUIT :
 Alerte sur la quittance n°${quittance} du contrat ${productInfo.libelleComplet} (Police n°${police}, ${agenceNote}) d'un montant de ${montantFmt}. Mode de règlement : ${mode}.
 
 2. ANALYSE DU PROFIL CLIENT & KYC :
-Sociétaire : ${titre} ${nom} (CIN: ${cin}).
-Profession enregistrée : ${prof}.
-Le profil socio-économique déclaré ne présente pas une surface financière apparente justifiant l'utilisation d'un tel montant en liquidités.
+- Sociétaire : ${titre} ${nom} (CIN: ${cin}, Risque : ${risqueOverride === "RE" ? "Risque Élevé (RE)" : "RM/RF"}).
+- Profession enregistrée : ${prof}.
 
-3. MOTIFS DE SUSPICION & RED FLAGS :
-- Incompatibilité entre le statut socio-professionnel et le montant de la prime souscrite au titre du produit ${productInfo.nomProduit}.
-- Absence de justification de la provenance des liquidités.
-- Risque potentiel d'utilisation du contrat d'assurance à des fins de dissimulation.
+3. MOTIFS D'INVESTIGATION & PIÈCES À RECUEILLIR :
+${motifsNiv2.map(m => `- ${m}`).join("\n")}
 
-4. CONCLUSION & DÉCISION :
-Investigation approfondie requise. Dossier maintenu en cours d'instruction. Demande formelle adressée à ${agenceNote} pour obtenir le justificatif de provenance des fonds et la copie conforme de la CIN à jour.`;
+4. CONCLUSION & CONDUITE À TENIR :
+Investigation approfondie requise (statut RegTools : Investigation). Demande adressée à ${agenceNote} pour obtenir les pièces justificatives (origine des fonds, justificatif de résidence/identité à jour ou avenant) avant de statuer entre clôture ou DS CTAF.`;
+        motifSoupcon = `Aucune Déclaration de Soupçon (DS) à ce stade — Investigation complémentaire requise.
 
-        motifSoupcon = `DÉCLARATION DE SOUPÇON (Réf: CTAF - Article 20 Loi n°2015-26)
-Sociétaire : ${nom} (${prof})
-Contrat : ${productInfo.libelleComplet} - Police n°${police} - Quittance : ${quittance} (${montantFmt})
-Motif : Règlements en espèces importants pour une personne sans ressources régulières déclarées. Risque élevé de prêt de nom ou de dissimulation de capitaux d'origine illicite. Déclaration transmise à la CTAF.`;
+Critère(s) ayant motivé l'investigation :
+${motifsNiv2.map(m => `- ${m}`).join("\n")}
+
+Conduite à tenir : Maintenir le dossier au statut « Investigation » dans RegTools dans l'attente des justificatifs demandés à ${agenceNote}. Une DS (Article 20 Loi n°2015-26) ne sera déclenchée qu'en cas d'absence de justification probante ou d'éléments aggravants.`;
 
     } else if (isTaxiOrTransport || (!depasseSeuilCash && montantDinars <= 5000)) {
         // CAS 1 : Montant sous le seuil légal de 5 000 DT (ex: Taxi Badri Issam 70.416 DT)
@@ -1158,6 +1236,9 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
             produit_contracte: productInfo.nomProduit,
             produit_info: productInfo,
             doit_declarer_ctaf: decision === "DECLARATION_SOUPCON",
+            niveau_decision: decision === "DECLARATION_SOUPCON" ? 3 : decision === "INVESTIGATION_REQUISE" ? 2 : 1,
+            badge_decision: suspicionAssessment.badgeLabel,
+            motifs_decision: suspicionAssessment.motifs,
             regle_declenchee: regleDeclenchee,
             montant_converti_tnd: montantFmt,
             mode_paiement_libelle: mode,

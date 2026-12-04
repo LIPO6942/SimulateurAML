@@ -449,7 +449,9 @@ export default function TransactionCaptureAnalyzer() {
   };
 
   const analyse = result?.analyse || {};
-  const isCloture = analyse.decision === "CLOTURE_SANS_SUITE";
+  const isDS = analyse.decision === "DECLARATION_SOUPCON" || analyse.doit_declarer_ctaf === true;
+  const isInvestigation = !isDS && (analyse.decision === "INVESTIGATION_REQUISE" || analyse.statut_recommande_regtools === "Investigation");
+  const isCloture = !isDS && !isInvestigation;
   const fieldCount = Object.keys(extractedFields).length;
   const rawAgence = getFieldCI(extractedFields, "AGENCE", "CODE_AGENCE", "C_AGENCE");
   const agencyInfo = resolveAgencyInfo(rawAgence);
@@ -475,7 +477,7 @@ export default function TransactionCaptureAnalyzer() {
               📋 Analyseur Intelligent de Données & Captures RegTools
             </h2>
             <p className="analyzer-subtitle">
-              Collez directement le <strong>tableau de données (CLÉ / VALEUR)</strong> copié depuis RegTools pour une précision à 100%, ou une <strong>capture d'écran</strong>. 
+              Collez directement le <strong>tableau de données (CLÉ / VALEUR)</strong> copié depuis RegTools pour une précision à 100%, ou une <strong>capture d'écran</strong>.
               L'outil analyse immédiatement la légitimité AML de la transaction et génère la <strong>Raison de clôture</strong> et la <strong>Note d'investigation</strong> à reporter dans RegTools.
             </p>
           </div>
@@ -798,24 +800,31 @@ export default function TransactionCaptureAnalyzer() {
       {result && (
         <div className="analyzer-results-section anim-up">
           {/* CARTE VERDICT PRINCIPAL */}
-          <div className={`verdict-banner ${isCloture ? 'verdict-banner-success' : 'verdict-banner-warning'}`}>
+          <div className={`verdict-banner ${isCloture ? 'verdict-banner-success' : isDS ? 'verdict-banner-danger' : 'verdict-banner-investigation'}`}>
             <div className="verdict-banner-left">
               <div className="verdict-icon">
-                {isCloture ? "🟢" : "🔴"}
+                {isCloture ? "🟢" : isDS ? "🔴" : "🟠"}
               </div>
               <div>
-                <div className="verdict-tag">VERDICT DU CONTRÔLE AML</div>
+                <div className="verdict-tag">
+                  VERDICT DU CONTRÔLE AML · {isDS ? "NIVEAU 3 — SOUPÇON FORT" : isInvestigation ? "NIVEAU 2 — INVESTIGATION" : "NIVEAU 1 — CLÔTURE"}
+                </div>
                 <h3 className="verdict-heading">
-                  {isCloture 
-                    ? "CLÔTURE DU DOSSIER RECOMMANDÉE (Soupçon écarté / Faux positif)" 
-                    : "INVESTIGATION REQUISE (Demande de justificatif ou escalade)"}
+                  {isCloture
+                    ? "CLÔTURE DU DOSSIER RECOMMANDÉE (Soupçon écarté / Faux positif)"
+                    : isDS
+                      ? "DÉCLARATION DE SOUPÇON RECOMMANDÉE (Soupçon fort caractérisé — CTAF)"
+                      : "INVESTIGATION REQUISE (Vérification documentaire en agence)"}
                 </h3>
                 <div className="verdict-meta">
-                  Règle : <strong>{analyse.regle_declenchee || "Paiement en espèce"}</strong> · 
-                  Montant : <strong>{analyse.montant_converti_tnd || "70.416 TND"}</strong> · 
-                  Mode : <strong>{analyse.mode_paiement_libelle || "Espèces (M=1)"}</strong> · 
-                  Agence : <strong>{analyse.agence_libelle || agencyInfo.displayWithCode}</strong> · 
+                  Règle : <strong>{analyse.regle_declenchee || "Paiement en espèce"}</strong> ·
+                  Montant : <strong>{analyse.montant_converti_tnd || "70.416 TND"}</strong> ·
+                  Mode : <strong>{analyse.mode_paiement_libelle || "Espèces (M=1)"}</strong> ·
+                  Agence : <strong>{analyse.agence_libelle || agencyInfo.displayWithCode}</strong> ·
                   Risque : <span className={`risk-badge risk-${(analyse.niveau_risque || analyse.niveauRisque || "FAIBLE").toLowerCase()}`}>{analyse.niveau_risque || analyse.niveauRisque || "FAIBLE"}</span>
+                  {isDS && (
+                    <> · <span className="badge-ds-recommandee" style={{ marginLeft: 4 }}>🔴 DS Recommandée</span></>
+                  )}
                 </div>
               </div>
             </div>
@@ -823,11 +832,38 @@ export default function TransactionCaptureAnalyzer() {
               <div className="statut-recommande-box">
                 <div className="statut-recommande-lbl">Statut à choisir dans RegTools :</div>
                 <div className="statut-recommande-val">
-                  {analyse.statut_recommande_regtools === "Clôturé" ? "✓ Clôturé" : "⚠ Investigation"}
+                  {isCloture
+                    ? "✓ Clôturé"
+                    : isDS
+                      ? "🔴 Investigation (DS CTAF)"
+                      : "⚠ Investigation"}
                 </div>
               </div>
             </div>
           </div>
+
+          {analyse.motifs_decision?.length > 0 && (
+            <div
+              className="card anim-up"
+              style={{
+                marginBottom: 14,
+                padding: '10px 14px',
+                borderLeft: `4px solid ${isDS ? '#dc2626' : '#f59e0b'}`,
+                background: isDS ? 'rgba(220, 38, 38, 0.08)' : 'rgba(245, 158, 11, 0.08)'
+              }}
+            >
+              <div style={{ fontSize: '0.82rem', fontWeight: 700, color: isDS ? '#ef4444' : '#f59e0b', marginBottom: 4 }}>
+                {isDS
+                  ? "🔴 DS Recommandée — Critères cumulatifs de soupçon fort :"
+                  : "🟠 Investigation requise — Vérifications demandées avant toute décision de DS :"}
+              </div>
+              <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.82rem' }}>
+                {analyse.motifs_decision.map((m, idx) => (
+                  <li key={idx}>{m}</li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {/* SCÉNARIO CAPTÉ & SÉLECTEUR INTERACTIF POUR ADAPTER LE COMMENTAIRE */}
           {(() => {
@@ -955,15 +991,25 @@ export default function TransactionCaptureAnalyzer() {
               <div className="copy-card-header">
                 <div>
                   <div className="target-field-tag red-tag">
-                    {isCloture ? "Champ obligatoire RegTools : Raison *" : "Action RegTools : Motif d'investigation"}
+                    {isCloture
+                      ? "Champ obligatoire RegTools : Raison *"
+                      : isDS
+                        ? "Blocage RegTools : Escalade Conformité / DS *"
+                        : "Action RegTools : Motif d'investigation"}
                   </div>
                   <h3 className="copy-card-title">
-                    {isCloture ? "📝 Raison de clôture" : "⚠️ Motif d'investigation"}
+                    {isCloture
+                      ? "📝 Raison de clôture"
+                      : isDS
+                        ? "🚨 Blocage de clôture (DS CTAF)"
+                        : "⚠️ Motif d'investigation"}
                   </h3>
                   <p className="copy-card-desc">
                     {isCloture
                       ? <>À coller directement dans le champ en rouge <em>« La raison est obligatoire »</em></>
-                      : <>Dossier maintenu en investigation — motif de demande de justificatif</>}
+                      : isDS
+                        ? <>Ne pas clôturer dans RegTools — motif de maintien pour Déclaration de Soupçon</>
+                        : <>Dossier maintenu en investigation — motif de demande de justificatif</>}
                   </p>
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -1014,41 +1060,45 @@ export default function TransactionCaptureAnalyzer() {
 
             {/* CARTE 3 : DÉCLARATION DE SOUPÇON (CTAF / goAML) */}
             {(() => {
-              const doitDeclarer = analyse.doit_declarer_ctaf === true || analyse.decision === "DECLARATION_SOUPCON";
-              const defaultNonDeclarer = `Il n'y a pas lieu de déclarer pour ce cas.\n\nLes vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté${analyse.produit_contracte ? ' (' + analyse.produit_contracte + ')' : ''} présente une justification économique avérée et ne requiert aucune transmission de déclaration de soupçon à la CTAF (Article 20 de la Loi n°2015-26).`;
+              const doitDeclarer = isDS;
+              const enInvestigation = isInvestigation;
+              const defaultNonDeclarer = enInvestigation
+                ? `Aucune Déclaration de Soupçon (DS) à ce stade — Investigation complémentaire requise.\n\nLes éléments actuels nécessitent une vérification documentaire auprès de l'agence (${analyse.agence_libelle || agencyInfo.displayWithCode}) avant de statuer entre clôture ou escalade CTAF (Article 20 Loi n°2015-26).`
+                : `Il n'y a pas lieu de déclarer pour ce cas.\n\nLes vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté${analyse.produit_contracte ? ' (' + analyse.produit_contracte + ')' : ''} présente une justification économique avérée et ne requiert aucune transmission de déclaration de soupçon à la CTAF (Article 20 de la Loi n°2015-26).`;
               const texteAAfficher = (!doitDeclarer && (!analyse.motif_soupcon_goaml || analyse.motif_soupcon_goaml.startsWith("DÉCLARATION DE SOUPÇON")))
                 ? defaultNonDeclarer
                 : (analyse.motif_soupcon_goaml || defaultNonDeclarer);
+
+              const card3TagStyle = doitDeclarer
+                ? { background: 'rgba(220, 38, 38, 0.15)', color: '#ef4444', borderColor: '#dc2626' }
+                : enInvestigation
+                  ? { background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', borderColor: '#f59e0b' }
+                  : { background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', borderColor: '#10b981' };
 
               return (
                 <div className="copy-card card highlight-card" style={{ gridColumn: '1 / -1' }}>
                   <div className="copy-card-header">
                     <div>
-                      <div
-                        className="target-field-tag"
-                        style={doitDeclarer ? {
-                          background: 'rgba(220, 38, 38, 0.15)',
-                          color: '#dc2626',
-                          borderColor: '#dc2626'
-                        } : {
-                          background: 'rgba(16, 185, 129, 0.15)',
-                          color: '#10b981',
-                          borderColor: '#10b981'
-                        }}
-                      >
+                      <div className="target-field-tag" style={card3TagStyle}>
                         {doitDeclarer
                           ? "Signalement CTAF / goAML : Article 20 Loi n°2015-26"
-                          : "Contrôle CTAF / goAML : Aucune déclaration requise"}
+                          : enInvestigation
+                            ? "Contrôle CTAF / goAML : En attente d'investigation"
+                            : "Contrôle CTAF / goAML : Aucune déclaration requise"}
                       </div>
                       <h3 className="copy-card-title">
                         {doitDeclarer
-                          ? "🚨 Déclaration de Soupçon (DS / CTAF)"
-                          : "🛡️ Déclaration de Soupçon (DS / CTAF) : Non applicable"}
+                          ? "🚨 Déclaration de Soupçon Recommandée (DS / CTAF)"
+                          : enInvestigation
+                            ? "⏳ Déclaration de Soupçon : Suspendue (Investigation)"
+                            : "🛡️ Déclaration de Soupçon (DS / CTAF) : Non applicable"}
                       </h3>
                       <p className="copy-card-desc">
                         {doitDeclarer
-                          ? "Argumentaire juridique et motifs de suspicion pour transmission à la CTAF"
-                          : "Il n'y a pas lieu de déclarer pour ce cas — Dossier conforme / soupçon écarté"}
+                          ? "Argumentaire juridique et motifs cumulatifs de soupçon fort pour transmission à la CTAF"
+                          : enInvestigation
+                            ? "Pas de DS à ce stade — attente des justificatifs demandés à l'agence"
+                            : "Il n'y a pas lieu de déclarer pour ce cas — Dossier conforme / soupçon écarté"}
                       </p>
                     </div>
                     <button
@@ -1079,7 +1129,7 @@ export default function TransactionCaptureAnalyzer() {
                 {showFieldsEditor ? "Masquer les données du tableau" : "🔍 Voir / Modifier les données extraites du tableau"}
               </button>
             </div>
-            
+
             <ul className="points-list">
               {analyse.points_analyse?.map((pt, idx) => (
                 <li key={idx} className="point-item">

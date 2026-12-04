@@ -2,7 +2,19 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { db } from './firebase.js';
 import { collection, onSnapshot, addDoc, doc, updateDoc, deleteDoc, setDoc, writeBatch } from 'firebase/firestore';
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { getGroupe, SEUILS, checkAlert, AML_SCENARIOS, BRANCHES_MAPPING, detectBranchAndSystem } from './engine.js';
+import { getGroupe, SEUILS, checkAlert, AML_SCENARIOS, BRANCHES_MAPPING, detectBranchAndSystem, evaluateStrongSuspicion } from './engine.js';
+
+const resolveClientAssessment = (client, simData) => {
+  if (!simData || !simData.results) return null;
+  if (simData.suspicionAssessment) return simData.suspicionAssessment;
+  const alertes = simData.results.filter(x => x.alerte);
+  return evaluateStrongSuspicion(client || {}, {
+    alertes,
+    indicators: simData.results,
+    groupe: client ? getGroupe(client.activite) : undefined,
+    niveauRisque: client?.niveauRisque
+  });
+};
 import { CLIENT_VIDE } from './data.js';
 import './styles.css';
 import { debounce } from 'lodash';
@@ -117,7 +129,8 @@ function App() {
         snapshot.docs.forEach(doc => { 
           resultsData[doc.id] = {
             results: doc.data().results,
-            riskScore: doc.data().riskScore
+            riskScore: doc.data().riskScore,
+            suspicionAssessment: doc.data().suspicionAssessment || null
           }; 
         });
         setSimResults(resultsData);
@@ -240,11 +253,11 @@ function App() {
     }
     setGlobalError(null);
     try {
-      const { indicators: results, riskScore } = checkAlert(form);
+      const { indicators: results, riskScore, suspicionAssessment } = checkAlert(form);
       const batch = writeBatch(db);
 
       const resultsRef = doc(db, 'simResults', form.id);
-      batch.set(resultsRef, { results, riskScore });
+      batch.set(resultsRef, { results, riskScore, suspicionAssessment });
 
       const historyRef = doc(collection(db, 'history'));
       batch.set(historyRef, {
@@ -252,7 +265,8 @@ function App() {
         clientName: form.nom,
         timestamp: new Date().toISOString(),
         results,
-        riskScore
+        riskScore,
+        suspicionAssessment
       });
 
       await batch.commit();
@@ -268,9 +282,9 @@ function App() {
     try {
       const batch = writeBatch(db);
       clients.forEach(c => {
-        const { indicators: results, riskScore } = checkAlert(c);
+        const { indicators: results, riskScore, suspicionAssessment } = checkAlert(c);
         const resRef = doc(db, "simResults", c.id);
-        batch.set(resRef, { results, riskScore });
+        batch.set(resRef, { results, riskScore, suspicionAssessment });
 
         const histRef = doc(collection(db, "history"));
         batch.set(histRef, {
@@ -278,7 +292,8 @@ function App() {
           clientName: c.nom,
           timestamp: new Date().toISOString(),
           results,
-          riskScore
+          riskScore,
+          suspicionAssessment
         });
       });
       await batch.commit();
@@ -292,6 +307,9 @@ function App() {
   const getDot = (id) => {
     const simData = simResults[id];
     if (!simData || !simData.results) return "cli-dot d-ok";
+    const client = clients.find(c => c.id === id);
+    const assessment = resolveClientAssessment(client, simData);
+    if (assessment?.doitDeclarer) return "cli-dot d-hi";
     const alerts = simData.results.filter(x => x.alerte);
     if (!alerts.length) return "cli-dot d-ok";
     if (alerts.some(x => x.gravite === "critique")) return "cli-dot d-hi";
@@ -373,7 +391,7 @@ function App() {
                 addClient={addClient}
                 lancerHistorique={lancerSim}
               />}
-              {tab === "resultats" && <ResultPanel results={curInds} client={form} riskScore={curRiskScore} />}
+              {tab === "resultats" && <ResultPanel results={curInds} client={form} riskScore={curRiskScore} suspicionAssessment={curSim ? resolveClientAssessment(form, curSim) : null} />}
               {tab === "global" && <GlobalPanel clients={clients} results={simResults} runAll={runAll} selectClient={selectClient} setTab={setTab} />}
               {tab === "history" && <HistoryPanel history={history} />}
               {tab === "config" && <SettingsPanel />}
@@ -560,7 +578,7 @@ const WelcomePanel = ({ addClient, setTab }) => (
 
 
 
-const ResultPanel = ({ results, client, riskScore }) => {
+const ResultPanel = ({ results, client, riskScore, suspicionAssessment }) => {
   const [copiedKey, setCopiedKey] = useState(null);
 
   if (!results) return (
@@ -612,6 +630,29 @@ const ResultPanel = ({ results, client, riskScore }) => {
                 Score de risque: {riskScore.percentage}% ({riskScore.niveau})
               </span>
             )}
+            {(() => {
+              const assessment = suspicionAssessment || (client && results ? resolveClientAssessment(client, { results }) : null);
+              if (!assessment) return null;
+              if (assessment.doitDeclarer) {
+                return (
+                  <span className="badge-ds-recommandee" title={(assessment.motifs || []).join(" · ")}>
+                    🔴 DS Recommandée
+                  </span>
+                );
+              }
+              if (assessment.niveau === 2) {
+                return (
+                  <span className="badge-investigation" title={(assessment.motifs || []).join(" · ")}>
+                    🟠 Investigation requise
+                  </span>
+                );
+              }
+              return (
+                <span className="badge-cloture">
+                  {alerts.length > 0 ? "🟢 Clôture recommandée" : "🟢 Conforme"}
+                </span>
+              );
+            })()}
           </div>
         </div>
       </div>
@@ -1269,6 +1310,8 @@ const GlobalPanel = ({ clients, results, runAll, selectClient, setTab }) => {
     }
   };
 
+  const dsCount = clients.filter(c => resolveClientAssessment(c, results[c.id])?.doitDeclarer).length;
+
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
@@ -1278,6 +1321,7 @@ const GlobalPanel = ({ clients, results, runAll, selectClient, setTab }) => {
       <div className="stat-g">
         <StatBox label="Clients" value={clients.length} />
         <StatBox label="Analysés" value={Object.keys(results).length} />
+        <StatBox label="DS Recommandées" value={dsCount} color="#ef4444" />
         <StatBox label="Cas Critiques" value={Object.values(results).filter(simData => 
           simData.results?.some(x => x.alerte && x.gravite === "critique")
         ).length} color="var(--text-danger)" />
@@ -1286,16 +1330,17 @@ const GlobalPanel = ({ clients, results, runAll, selectClient, setTab }) => {
         )} color="var(--text-warning)" />
       </div>
       <table className="btch-table">
-        <thead><tr><th>Client</th><th>Infos</th><th style={{ textAlign: "center" }}>Alertes</th><th style={{ textAlign: "center" }}>Score de Risque</th><th style={{ textAlign: "center" }}>Verdict Global</th></tr></thead>
+        <thead><tr><th>Client</th><th>Infos</th><th style={{ textAlign: "center" }}>Alertes</th><th style={{ textAlign: "center" }}>Score de Risque</th><th style={{ textAlign: "center" }}>Verdict Global</th><th style={{ textAlign: "center" }}>Décision AML</th></tr></thead>
         <tbody>
           {clients.map(c => {
             const simData = results[c.id];
             const v = getVerdict(simData);
+            const assessment = resolveClientAssessment(c, simData);
             const nb = simData?.results ? simData.results.filter(x => x.alerte).length : null;
             const riskScoreLabel = getRiskScoreLabel(simData?.riskScore);
             const riskScoreClass = getRiskScoreClass(simData?.riskScore);
             return (
-              <tr key={c.id} onClick={() => { selectClient(c); if (simData) setTab("resultats"); }}>
+              <tr key={c.id} className={assessment?.doitDeclarer ? 'row-ds-recommandee' : ''} onClick={() => { selectClient(c); if (simData) setTab("resultats"); }}>
                 <td>
                   <div className="cli-nm">{c.nom}</div>
                   <div className="cli-id">{c.id}</div>
@@ -1308,6 +1353,23 @@ const GlobalPanel = ({ clients, results, runAll, selectClient, setTab }) => {
                   {riskScoreLabel ? <span className={riskScoreClass}>{riskScoreLabel}</span> : '—'}
                 </td>
                 <td style={{ textAlign: "center" }}><span className={v.class}>{v.label}</span></td>
+                <td style={{ textAlign: "center" }}>
+                  {!assessment ? (
+                    <span className="v-SKIP">—</span>
+                  ) : assessment.doitDeclarer ? (
+                    <span className="badge-ds-recommandee" title={(assessment.motifs || []).join(" · ")}>
+                      🔴 DS Recommandée
+                    </span>
+                  ) : assessment.niveau === 2 ? (
+                    <span className="badge-investigation" title={(assessment.motifs || []).join(" · ")}>
+                      🟠 Investigation requise
+                    </span>
+                  ) : (
+                    <span className="badge-cloture">
+                      {nb > 0 ? "🟢 Clôture recommandée" : "🟢 Conforme"}
+                    </span>
+                  )}
+                </td>
               </tr>
             );
           })}
@@ -1584,13 +1646,31 @@ const AlertSimPanel = ({ activeClient, selId, updateField, addClient, lancerHist
               <div className={`sim-verdict ${resultat.alert ? "sim-verdict-alerte" : "sim-verdict-ok"}`}>
                 <div className="sim-verdict-icon">{resultat.alert ? "⚠️" : "✅"}</div>
                 <div>
-                  <div className="sim-verdict-title">
-                    Alerte : <strong>{resultat.alert ? "OUI" : "NON"}</strong>
+                  <div className="sim-verdict-title" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <span>Alerte : <strong>{resultat.alert ? "OUI" : "NON"}</strong></span>
+                    {resultat.suspicionAssessment?.doitDeclarer ? (
+                      <span className="badge-ds-recommandee" title={(resultat.suspicionAssessment.motifs || []).join(" · ")}>
+                        🔴 DS Recommandée
+                      </span>
+                    ) : resultat.suspicionAssessment?.niveau === 2 ? (
+                      <span className="badge-investigation" title={(resultat.suspicionAssessment.motifs || []).join(" · ")}>
+                        🟠 Investigation requise
+                      </span>
+                    ) : (
+                      <span className="badge-cloture">
+                        {resultat.alert ? "🟢 Clôture recommandée" : "🟢 Conforme"}
+                      </span>
+                    )}
                   </div>
                   <div className="sim-verdict-sub">
                     {resultat.alert
                       ? `${resultat.alertes.length} scénario${resultat.alertes.length > 1 ? "s" : ""} déclenché${resultat.alertes.length > 1 ? "s" : ""} sur 13`
                       : "Aucun scénario déclenché (profil 100% conforme)"}
+                    {resultat.suspicionAssessment?.motifs?.length > 0 && (
+                      <div style={{ marginTop: 4, fontSize: '0.8rem', opacity: 0.92 }}>
+                        {resultat.suspicionAssessment.motifs[0]}
+                      </div>
+                    )}
                   </div>
                   <div className="sim-verdict-meta">
                     {currentData.activite} · {currentData.niveauRisque === "RE" ? "Risque Élevé (RE)" : "Risque Modéré (RM/RF)"} · Groupe: {resultat.groupe}
@@ -1742,13 +1822,21 @@ const InfoBox = ({ text }) => (
 
 const BulkAnalysisView = ({ data, onClear }) => {
   const alertCount = data.filter(d => d.analysis.alert).length;
+  const dsCount = data.filter(d => (d.analysis.suspicionAssessment || evaluateStrongSuspicion(d, d.analysis)).doitDeclarer).length;
   return (
     <div className="card anim-up">
       <div className="card-hd">
         <div>
           <h2 className="card-tit">📊 Analyse de masse</h2>
-          <div className="card-desc">
-            {data.length} lignes importées — <strong style={{ color: 'var(--danger)' }}>{alertCount} alertes</strong> détectées
+          <div className="card-desc" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span>
+              {data.length} lignes importées — <strong style={{ color: 'var(--danger)' }}>{alertCount} alertes</strong> détectées
+            </span>
+            {dsCount > 0 && (
+              <span className="badge-ds-recommandee">
+                🔴 {dsCount} DS Recommandée{dsCount > 1 ? 's' : ''}
+              </span>
+            )}
           </div>
         </div>
         <button className="run" style={{ background: 'var(--danger)', padding: '6px 14px', fontSize: '0.85rem' }} onClick={onClear}>
@@ -1764,6 +1852,7 @@ const BulkAnalysisView = ({ data, onClear }) => {
               <th>Pays</th>
               <th>Risque</th>
               <th>Alerte</th>
+              <th>Décision AML</th>
               <th>Scénarios déclenchés</th>
               <th>Détail</th>
             </tr>
@@ -1772,8 +1861,9 @@ const BulkAnalysisView = ({ data, onClear }) => {
             {data.map((item, idx) => {
               const res = item.analysis;
               const hasAlert = res.alert;
+              const assessment = res.suspicionAssessment || evaluateStrongSuspicion(item, res);
               return (
-                <tr key={idx} className={hasAlert ? 'row-alert' : ''}>
+                <tr key={idx} className={assessment.doitDeclarer ? 'row-ds-recommandee' : hasAlert ? 'row-alert' : ''}>
                   <td style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{idx + 1}</td>
                   <td style={{ fontWeight: 'bold' }}>{item.prenom ? `${item.prenom} ${item.nom}` : (item.nom || '—')}</td>
                   <td style={{ fontSize: '0.85rem' }}>{item.pays || '—'}</td>
@@ -1786,6 +1876,21 @@ const BulkAnalysisView = ({ data, onClear }) => {
                     {hasAlert
                       ? <span className="badge-alert">⚠️ ALERTE</span>
                       : <span className="badge-ok">✅ RAS</span>}
+                  </td>
+                  <td>
+                    {assessment.doitDeclarer ? (
+                      <span className="badge-ds-recommandee" title={(assessment.motifs || []).join(" · ")}>
+                        🔴 DS Recommandée
+                      </span>
+                    ) : assessment.niveau === 2 ? (
+                      <span className="badge-investigation" title={(assessment.motifs || []).join(" · ")}>
+                        🟠 Investigation requise
+                      </span>
+                    ) : (
+                      <span className="badge-cloture">
+                        {hasAlert ? "🟢 Clôture recommandée" : "🟢 Conforme"}
+                      </span>
+                    )}
                   </td>
                   <td>
                     <div className="scenario-chips">

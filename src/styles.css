@@ -1262,6 +1262,10 @@ body {
     background: rgba(255, 82, 82, 0.05);
 }
 
+.row-ds-recommandee {
+    background: rgba(220, 38, 38, 0.09) !important;
+}
+
 .badge-alert {
     color: var(--text-danger);
     font-weight: 700;
@@ -1272,6 +1276,49 @@ body {
     color: var(--text-success);
     font-weight: 700;
     font-size: 0.8rem;
+}
+
+.badge-ds-recommandee {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: #ef4444;
+    background: rgba(220, 38, 38, 0.16);
+    border: 1px solid rgba(220, 38, 38, 0.55);
+    white-space: nowrap;
+}
+
+.badge-investigation {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #f59e0b;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    white-space: nowrap;
+}
+
+.badge-cloture {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    white-space: nowrap;
 }
 
 .scenario-chips {
@@ -1745,7 +1792,7 @@ body {
     max-height: 260px;
     border-radius: 4px;
     object-fit: contain;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
 .remove-img-btn {
@@ -1798,7 +1845,7 @@ body {
 }
 
 .side-tips code {
-    background: rgba(0,0,0,0.15);
+    background: rgba(0, 0, 0, 0.15);
     padding: 2px 5px;
     border-radius: 3px;
     font-family: monospace;
@@ -1839,7 +1886,9 @@ body {
 }
 
 @keyframes spin {
-    to { transform: rotate(360deg); }
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 .notice-box {
@@ -1872,6 +1921,16 @@ body {
 .verdict-banner-warning {
     background: linear-gradient(135deg, rgba(255, 82, 82, 0.12) 0%, rgba(220, 53, 69, 0.06) 100%);
     border: 1px solid rgba(255, 82, 82, 0.35);
+}
+
+.verdict-banner-investigation {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.14) 0%, rgba(217, 119, 6, 0.06) 100%);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.verdict-banner-danger {
+    background: linear-gradient(135deg, rgba(220, 38, 38, 0.18) 0%, rgba(185, 28, 28, 0.08) 100%);
+    border: 1px solid rgba(220, 38, 38, 0.55);
 }
 
 .verdict-banner-left {
@@ -1927,8 +1986,13 @@ body {
     color: #00e676;
 }
 
-.verdict-banner-warning .statut-recommande-val {
+.verdict-banner-warning .statut-recommande-val,
+.verdict-banner-danger .statut-recommande-val {
     color: #ff5252;
+}
+
+.verdict-banner-investigation .statut-recommande-val {
+    color: #f59e0b;
 }
 
 /* ─── CARTES DE COPIE (RAISON ET NOTE D'INVESTIGATION) ─────────────────────────── */
@@ -2315,5 +2379,3 @@ body {
 .scenarios-matrix .card:hover {
     border-color: var(--text-accent);
 }
-
-

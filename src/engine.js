@@ -1094,6 +1094,25 @@ export function checkAlert(profile = {}) {
 
   const alertes = indicators.filter(i => i.alerte);
   const riskScore = calculateRiskScore(indicators);
+  const suspicionAssessment = evaluateStrongSuspicion(profile, {
+    alertes,
+    indicators,
+    groupe: groupeSlug,
+    niveauRisque: risqueLabel
+  });
+
+  if (suspicionAssessment.doitDeclarer && alertes.length > 0) {
+    const ctafText = buildStrongSuspicionCTAFText(profile, alertes, suspicionAssessment);
+    for (const ind of indicators) {
+      if (ind.alerte && ind.decisions) {
+        ind.decisions = {
+          ...ind.decisions,
+          doitDeclarer: true,
+          motifSoupcon: ctafText
+        };
+      }
+    }
+  }
 
   return {
     alert: alertes.length > 0,
@@ -1103,6 +1122,166 @@ export function checkAlert(profile = {}) {
     groupeLabel: PROFESSIONS_GROUPS[mapGroupeKey(groupeSlug)]?.label || groupeSlug,
     niveauRisque: risqueLabel,
     riskScore,
+    suspicionAssessment,
     totalScenarios: AML_SCENARIOS.length
   };
+}
+
+/**
+ * Évalue la convergence de critères LCB-FT selon les 3 niveaux de décision :
+ * - Niveau 1 : CLOTURE_SANS_SUITE (faux positif / cohérent)
+ * - Niveau 2 : INVESTIGATION_REQUISE (levée de doute ou pièces justificatives)
+ * - Niveau 3 : DECLARATION_SOUPCON (soupçon fort caractérisé → DS CTAF recommandée)
+ */
+export function evaluateStrongSuspicion(profile = {}, alertData = {}) {
+  const alertes = alertData.alertes || (alertData.indicators || []).filter(i => i.alerte);
+  const codes = new Set(alertes.map(a => a.code || `SCEN_${String(a.id).padStart(2, "0")}`));
+  const profRaw = String(profile.statutProfessionnel || profile.activite || profile.LIB_PROF || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  const isSansRevenu =
+    profRaw.includes("sans profession") ||
+    profRaw.includes("etudiant") ||
+    profRaw.includes("eleve") ||
+    profRaw.includes("chomeur") ||
+    profRaw.includes("inactif");
+  const isRE =
+    alertData.niveauRisque === "RE" ||
+    profile.niveauRisque === "RE" ||
+    profile.riskValue === "Risque Elevé" ||
+    !!profile.niveauRisqueElevé;
+  const primeVal = Number(profile.prime || 0);
+
+  // ── NIVEAU 3 : SOUPÇON FORT (Faisceau d'indices concordants → DS / CTAF) ──
+  const motifsDS = [];
+
+  if (
+    (codes.has("SCEN_06") || codes.has("SCEN_13")) &&
+    (codes.has("SCEN_10") || codes.has("SCEN_12") || codes.has("SCEN_03") || codes.has("SCEN_09") || codes.has("SCEN_05"))
+  ) {
+    motifsDS.push("Schéma typologique Vie (rachat précoce ou avance élevée combiné à des versements importants ou en espèces)");
+  }
+
+  if (codes.has("SCEN_10") && isSansRevenu) {
+    motifsDS.push("Paiement en espèces > 5 000 DT pour un profil sans revenu régulier déclaré (risque de prête-nom / origine opaque)");
+  } else if (
+    codes.has("SCEN_10") &&
+    isRE &&
+    (codes.has("SCEN_01") || codes.has("SCEN_02") || codes.has("SCEN_11") || codes.has("SCEN_12") || codes.has("SCEN_08"))
+  ) {
+    motifsDS.push("Cumul paiement espèces > 5 000 DT, client à Risque Élevé (RE) et dépassement de seuil capital/prime");
+  }
+
+  if (
+    codes.has("SCEN_07") &&
+    (codes.has("SCEN_10") || codes.has("SCEN_12") || codes.has("SCEN_06") || codes.has("SCEN_03") || codes.has("SCEN_11") || isRE)
+  ) {
+    motifsDS.push("Changements fréquents de bénéficiaire (≥ 3) associés à des flux financiers élevés, un rachat ou un Risque Élevé");
+  }
+
+  if (
+    codes.has("SCEN_04") &&
+    (codes.has("SCEN_10") || codes.has("SCEN_06") || codes.has("SCEN_07") || codes.has("SCEN_13") || codes.has("SCEN_03") || codes.has("SCEN_11") || codes.has("SCEN_12") || isSansRevenu)
+  ) {
+    motifsDS.push("Lien avec un pays liste GAFI combiné à une opération financière ou comportementale atypique");
+  }
+
+  if (isRE && (codes.has("SCEN_05") || codes.has("SCEN_09")) && alertes.length >= 2) {
+    motifsDS.push("Client à Risque Élevé cumulant une augmentation atypique ou des souscriptions multiples Vie avec d'autres alertes");
+  }
+
+  if (alertes.length >= 3 && alertes.some(a => a.gravite === "critique")) {
+    motifsDS.push("Faisceau concordant d'au moins 3 alertes réglementaires incluant un indicateur de gravité critique");
+  }
+
+  if (motifsDS.length > 0) {
+    return {
+      niveau: 3,
+      decision: "DECLARATION_SOUPCON",
+      statutRegTools: "Investigation",
+      doitDeclarer: true,
+      badgeLabel: "🔴 DS Recommandée",
+      motifs: motifsDS
+    };
+  }
+
+  // ── NIVEAU 2 : INVESTIGATION REQUISE (Demande de justificatifs en agence) ──
+  const motifsInv = [];
+
+  if (isSansRevenu && (alertes.length > 0 || primeVal > 1000)) {
+    motifsInv.push("Profil sans revenu régulier déclaré (étudiant / sans profession) nécessitant un justificatif d'origine des fonds");
+  }
+  if (codes.has("SCEN_04")) {
+    motifsInv.push("Client rattaché à un pays sous surveillance GAFI — vérification de résidence et criblage sanctions requis");
+  }
+  if (codes.has("SCEN_06") || codes.has("SCEN_07") || codes.has("SCEN_13")) {
+    motifsInv.push("Opération comportementale Vie atypique (rachat précoce / clause bénéficiaire / avance) à documenter sur pièces");
+  }
+  if (isRE && alertes.length >= 1) {
+    motifsInv.push("Client classé Risque Élevé (RE) avec alerte réglementaire — revue documentaire renforcée requise");
+  }
+  if (alertes.length >= 3 || (codes.has("SCEN_10") && alertes.length >= 2)) {
+    motifsInv.push("Cumul de plusieurs alertes réglementaires à vérifier auprès de l'agence");
+  }
+
+  if (motifsInv.length > 0) {
+    return {
+      niveau: 2,
+      decision: "INVESTIGATION_REQUISE",
+      statutRegTools: "Investigation",
+      doitDeclarer: false,
+      badgeLabel: "🟠 Investigation requise",
+      motifs: motifsInv
+    };
+  }
+
+  // ── NIVEAU 1 : CLÔTURE SANS SUITE (Faux positif / cohérent) ──
+  return {
+    niveau: 1,
+    decision: "CLOTURE_SANS_SUITE",
+    statutRegTools: "Clôturé",
+    doitDeclarer: false,
+    badgeLabel: alertes.length > 0 ? "🟢 Clôture recommandée" : "🟢 Conforme",
+    motifs: []
+  };
+}
+
+/**
+ * Rédige l'argumentaire CTAF / goAML complet lorsqu'un soupçon fort (Niveau 3) est caractérisé.
+ */
+export function buildStrongSuspicionCTAFText(profile = {}, alertes = [], assessment = {}) {
+  const productInfo = resolveProductInfo(profile);
+  const nom = profile.nom ? `${profile.prenom ? profile.prenom + ' ' : ''}${profile.nom}` : "Sociétaire";
+  const profession = profile.activite || profile.LIB_PROF || "Non renseignée";
+  const risque = profile.niveauRisque || "RM/RF";
+  const police = profile.police || profile.N_POLICE || "En cours";
+  const rawAgence = profile.agence || profile.AGENCE || profile.CODE_AGENCE || profile.C_AGENCE || "";
+  const agencyInfo = resolveAgencyInfo(rawAgence);
+  const agence = agencyInfo.found
+    ? `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`
+    : (rawAgence ? `Agence ${rawAgence}` : "Agence non renseignée");
+
+  const scenList = alertes.length > 0
+    ? alertes.map(a => `- ${a.code || `S${a.id}`} : ${a.label}${a.valeurs ? ` (${a.valeurs})` : ""}`).join("\n")
+    : "- Anomalie LCB-FT caractérisée";
+
+  const motifsList = (assessment.motifs || []).length > 0
+    ? assessment.motifs.map(m => `- ${m}`).join("\n")
+    : "- Faisceau d'indices concordants sans justification économique probante.";
+
+  return `DÉCLARATION DE SOUPÇON RECOMMANDÉE (Réf: CTAF - Article 20 Loi n°2015-26 & Règlement CGA n°2019-02)
+
+1. EXPOSÉ FACTUEL :
+Sociétaire : ${nom} (Profession déclarée : ${profession}, Profil de risque : ${risque}).
+Contrat : ${productInfo.libelleComplet || productInfo.nomProduit} — Police n°${police}${profile.quittance || profile.N_QUITTANCE ? ` — Quittance n°${profile.quittance || profile.N_QUITTANCE}` : ""} (${agence}).
+
+2. SCÉNARIOS RÉGLEMENTAIRES DÉCLENCHÉS :
+${scenList}
+
+3. CRITÈRES DE SOUPÇON FORT & RED FLAGS :
+${motifsList}
+
+4. QUALIFICATION JURIDIQUE & RECOMMANDATION :
+La convergence de ces indicateurs caractérise un soupçon sérieux de blanchiment de capitaux ou d'opération atypique au sens de l'article 20 de la Loi organique n°2015-26 (modifiée par la loi 2019-09) et du Règlement CGA n°2019-02. Transmission d'une Déclaration de Soupçon (DS) recommandée via le portail goAML de la CTAF, après blocage de clôture dans RegTools.`;
 }
