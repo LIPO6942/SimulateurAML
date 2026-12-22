@@ -176,10 +176,11 @@ Ta mission est d'analyser une capture d'écran d'une transaction ou alerte AML (
 7. Renseigner le champ "motif_soupcon_goaml" : s'il n'y a pas lieu de déclarer (cas de clôture sans suite ou faux positif), afficher STRICTEMENT : "Il n'y a pas lieu de déclarer pour ce cas." accompagné d'une brève confirmation de levée de doute. Si un soupçon réel est caractérisé, rédiger l'argumentaire juridique complet pour la CTAF.
 
 Règles d'évaluation AML pour le secteur assurances :
-- Scénario 01 (Capitaux Non-Vie) : seuils 50 000 DT (G1 Élève/Étudiant/Sans prof/Travailleur indépendant), 150 000 DT (G2 Salarié/Fonctionnaire), 200 000 DT (G3 Retraité), 500 000 DT (G4 Chef d'entreprise/Prof libérale).
-- Seuil de paiement en espèces (Scénario 10) : 5 000 TND (5 000 000 millimes) avec M = 1.
-- Cohérence socio-économique : Si le client exerce une profession établie cohérente avec le bien ou la prime -> Levée de doute légitime, Clôture justifiée.
-- Si le client est sans profession, étudiant, ou incohérence flagrante -> Investigation requise.
+- Scénario 01 / 11 (Capitaux Non-Vie & Vie) : seuils 70 000 DT (G1 Élève/Étudiant/Sans prof/Travailleur indépendant, 50 000 DT en RE), 150 000 DT (G2 Salarié/Fonctionnaire, 100 000 DT en RE), 200 000 DT (G3 Retraité, 160 000 DT en RE), 500 000 DT (G4 Chef d'entreprise/Prof libérale, 250 000 DT en RE).
+- Scénario 02 / 12 (Primes Non-Vie & Vie) : seuils 1 300 DT (G1, 800 DT RE), 3 000 DT (G2, 1 500 DT RE), 3 500 DT (G3, 2 500 DT RE), 7 000 DT (G4, 3 500 DT RE).
+- Seuil de paiement en espèces (Scénario 10) : paiement unitaire > 5 000 TND (5 000 000 millimes) OU primes unitaires <= 5 000 TND cumulant > 10 000 TND sur 1 an (avec M = 1 en Non-Vie ou Mode espèces en Vie).
+- Cohérence socio-économique : Si le client exerce une profession établie cohérente avec le bien ou la prime -> Levée de doute légitime, Clôture justifiée (sauf fractionnement espèces > 10 000 DT sur 1 an qui requiert au moins une Investigation).
+- Si le client est sans profession, étudiant, ou incohérence flagrante -> Investigation requise (ou Déclaration de Soupçon si critères cumulatifs graves).
 
 Format de réponse JSON STRICT (sans aucun autre texte) :
 {
@@ -587,6 +588,10 @@ export function parseTableText(rawText) {
             if (!getFieldCI(result, "MAX_CAP", "max_cap")) result.max_cap = cleanedCap;
         }
     }
+    const cumulMatch = rawText.match(/(?:somme(?:_des_primes)?|cumul(?:_especes)?(?:_1an)?)\s*>\s*[\d,.]+\s+([\d,]+)/i);
+    if (cumulMatch && cumulMatch[1] && !getFieldCI(result, "CUMUL_ESPECES_1AN", "CUMUL_1AN")) {
+        result.CUMUL_ESPECES_1AN = cumulMatch[1].replace(/[,\s]/g, "");
+    }
 
     return validCount > 0 ? result : null;
 }
@@ -800,6 +805,14 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     const effectiveCapNonVie = montantRegToolsDinars > 0 ? montantRegToolsDinars : capitalAssureDinars;
     const estCumulMultiContrats = montantRegToolsDinars > 0 && capitalAssureDinars > 0 && montantRegToolsDinars !== capitalAssureDinars;
 
+    const rawCumul1AnField = getFieldCI(rawFields, "CUMUL_ESPECES_1AN", "cumulEspeces1An", "CUMUL_1AN", "SOMME_PRIMES_1AN", "SOMME_PRIMES_ENCAIS");
+    const explicitCumul1An = parseMontantTnd(rawCumul1AnField, 0);
+    const cumulEspeces1AnDinars = explicitCumul1An > 0
+        ? explicitCumul1An
+        : ((scenarioOverride === "SCEN_10" || secondaryScenarioOverride === "SCEN_10") && isEspeces && montantDinars <= 5000 && montantRegToolsDinars > 10000
+            ? montantRegToolsDinars
+            : 0);
+
     const parseBoolField = (v) => {
         if (typeof v === "boolean") return v;
         const s = String(v || "").trim().toLowerCase();
@@ -843,6 +856,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         effPol,
         variantSeed: Number(options.variantSeed || 0),
         paiementEspeces: isEspeces ? montantDinars : 0,
+        cumulEspeces1An: cumulEspeces1AnDinars,
         isEspeces,
         M: mVal,
         MODE_PAIEMENT: isEspeces ? "ESPECE" : "AUTRE",
@@ -890,11 +904,20 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         if (scenCode === "SCEN_01" || scenCode === "SCEN_08" || scenCode === "SCEN_11") {
             valeur = effectiveCapNonVie || valBienDinars;
             valeurFmt = `${formatAmountTN(valeur)} DT`;
-            if (scenCode === "SCEN_01" && !forcedGroupeKey && groupeOverride === "auto" && valeur > 50000 && rule.seuilDT && valeur <= rule.seuilDT) {
+            if (scenCode === "SCEN_01" && !forcedGroupeKey && groupeOverride === "auto" && valeur > 70000 && rule.seuilDT && valeur <= rule.seuilDT) {
                 rule = scen.sousRegles.find(r => r.groupe === "groupe1" && !r.risqueEleve) || rule;
             }
-        } else if (scenCode === "SCEN_02" || scenCode === "SCEN_12" || scenCode === "SCEN_10") {
+        } else if (scenCode === "SCEN_02" || scenCode === "SCEN_12") {
             valeur = (montantRegToolsDinars > 0 && scenCode === "SCEN_02") ? montantRegToolsDinars : montantDinars;
+            valeurFmt = `${formatAmountTN(valeur)} DT`;
+        } else if (scenCode === "SCEN_10") {
+            const isFrac = isEspeces && montantDinars <= 5000 && (cumulEspeces1AnDinars > 10000 || montantRegToolsDinars > 10000 || scenarioOverride === "SCEN_10" || secondaryScenarioOverride === "SCEN_10");
+            if (isFrac) {
+                rule = scen.sousRegles[1] || rule;
+                valeur = cumulEspeces1AnDinars > 0 ? cumulEspeces1AnDinars : (montantRegToolsDinars > 10000 ? montantRegToolsDinars : montantDinars);
+            } else {
+                valeur = montantDinars;
+            }
             valeurFmt = `${formatAmountTN(valeur)} DT`;
         } else if (scenCode === "SCEN_03" || scenCode === "SCEN_06") {
             valeur = parseMontantTnd(rawFields.VAL_RACHAT || rawFields.RACHAT, 0) || effectiveCapNonVie || montantDinars;
@@ -913,17 +936,23 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
             valeurFmt = "≥ 3 contrats en ≤ 3 ans";
         }
 
+        const explicitCumulFrac = cumulEspeces1AnDinars > 0 ? cumulEspeces1AnDinars : (montantRegToolsDinars > 10000 ? montantRegToolsDinars : 0);
+        const isFrac10 = scenCode === "SCEN_10" && isEspeces && montantDinars <= 5000 && (explicitCumulFrac > 10000 || scenarioOverride === "SCEN_10" || secondaryScenarioOverride === "SCEN_10");
         const depasseSeuil = rule.seuilDT ? valeur > rule.seuilDT : true;
-        const decisions = generateDecisionsForScenario(scen, { valeur, valeurFmt, rule, depasseSeuil }, amlProfile);
+        const decisions = generateDecisionsForScenario(scen, { valeur, valeurFmt, rule, depasseSeuil, isFractionnement1An: isFrac10 }, amlProfile);
         return {
             id: scen.id,
             code: scen.code,
             label: scen.description,
             alerte: true,
+            isFractionnement1An: isFrac10,
+            cumulEspeces1An: isFrac10 ? (explicitCumulFrac > 0 ? explicitCumulFrac : 10001) : cumulEspeces1AnDinars,
             depasseSeuil,
             regle: rule.seuilDT ? `Seuil ${formatAmountTN(rule.seuilDT)} DT (${rule.label})` : scen.description,
-            valeurs: valeurFmt,
-            seuil: rule.seuilDT ? `${formatAmountTN(rule.seuilDT)} DT` : "Déclenché dans RegTools",
+            valeurs: isFrac10
+                ? (explicitCumulFrac > 0 ? `${formatAmountTN(explicitCumulFrac)} DT / 1 an (prime ${montantFmt})` : `Cumul 1 an > 10 000 DT (prime ${montantFmt})`)
+                : valeurFmt,
+            seuil: isFrac10 ? "> 10 000 DT / 1 an (primes <= 5 000 DT)" : (rule.seuilDT ? `${formatAmountTN(rule.seuilDT)} DT` : "Déclenché dans RegTools"),
             gravite: scen.gravite,
             branche: scen.branche,
             sousRegleDeclenchee: rule,
@@ -954,8 +983,8 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
             placeScenarioAt(secondaryScenarioOverride, 1);
         }
     } else {
-        if (triggeredAlerts.length === 0 && effectiveCapNonVie > 50000 && !depasseSeuilCash && montantDinars < 400) {
-            // Lorsqu'une prime est très faible (< 400 DT, ex: 56,976 TND) mais que max_cap > 50 000 DT (ex: 80 000 DT),
+        if (triggeredAlerts.length === 0 && effectiveCapNonVie > 70000 && !depasseSeuilCash && montantDinars < 400) {
+            // Lorsqu'une prime est très faible (< 400 DT, ex: 56,976 TND) mais que max_cap > 70 000 DT (ex: 80 000 DT),
             // l'alerte RegTools provient du scénario basé sur les capitaux assurés (SCEN_01 Non-Vie ou SCEN_11 Vie, souvent classé G1).
             const inferredScen = buildScenarioAlert(branchDetected.isVie ? "SCEN_11" : "SCEN_01", "groupe1");
             if (inferredScen) triggeredAlerts = [inferredScen];
@@ -1004,6 +1033,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
             ? triggeredAlerts.map(formatAlertRule).join(" | ")
             : `Convergence d'indices LCB-FT (Soupçon fort)`;
         points = [
+            `⚙️ Origine : Alerte système interne (Simulateur 3 niveaux), et non une alerte générée par RegTools.`,
             `🔴 Niveau 3 : Soupçon fort caractérisé (${suspicionAssessment.motifs.length} critère${suspicionAssessment.motifs.length > 1 ? "s" : ""} cumulatif${suspicionAssessment.motifs.length > 1 ? "s" : ""}), Déclaration de Soupçon CTAF recommandée.`,
             ...suspicionAssessment.motifs.map(m => `Critère de soupçon fort : ${m}.`),
             `Sociétaire : ${titre} ${nom} (${profKycDisplay}, risque ${risqueOverride === "RE" ? "RE" : "RM/RF"}), Agence : ${agencyInfo.displayWithCode}.`,
@@ -1020,7 +1050,7 @@ ${triggeredAlerts.length > 0 ? triggeredAlerts.map(a => `- ${formatAlertRule(a)}
 ${suspicionAssessment.motifs.map(m => `- ${m}`).join("\n")}
 
 4. DÉCISION DE CONFORMITÉ (ESCALADE DS) :
-Blocage de clôture dans RegTools (statut Investigation). La convergence de ces critères justifie la soumission d'une Déclaration de Soupçon (DS) à la CTAF via goAML (Article 20 de la Loi n°2015-26).`;
+Alerte système interne du simulateur 3 niveaux (distincte des alertes générées nativement par RegTools). Blocage de clôture dans RegTools (statut Investigation). La convergence de ces critères justifie la soumission d'une Déclaration de Soupçon (DS) à la CTAF via goAML (Article 20 de la Loi n°2015-26).`;
         motifSoupcon = buildStrongSuspicionCTAFText(amlProfile, triggeredAlerts, suspicionAssessment);
 
     } else if (suspicionAssessment.niveau === 2 || (isEtudiantOuSansProf && (montantDinars > 1000 || depasseSeuilCash))) {
@@ -1042,6 +1072,7 @@ Blocage de clôture dans RegTools (statut Investigation). La convergence de ces 
             ? `${triggeredAlerts.length} scénarios cumulés (${triggeredAlerts.map(a => a.code).join(" + ")}) : `
             : "";
         points = [
+            `⚙️ Origine : Alerte système interne (Simulateur 3 niveaux), et non une alerte générée par RegTools.`,
             `🟠 Niveau 2, Investigation requise : vérification documentaire en agence nécessaire avant toute décision de DS.`,
             ...triggeredAlerts.map((a, idx) =>
                 `Scénario ${triggeredAlerts.length >= 2 ? idx + 1 : "déclencheur"} : ${a.code} (${a.label}, ${a.valeurs}${a.seuil ? `, seuil ${a.seuil}` : ""}).`
@@ -1067,8 +1098,9 @@ ${triggeredAlerts.length > 0 ? "4" : "3"}. MOTIFS D'INVESTIGATION & PIÈCES À R
 ${motifsNiv2.map(m => `- ${m}`).join("\n")}
 
 ${triggeredAlerts.length > 0 ? "5" : "4"}. CONCLUSION & CONDUITE À TENIR :
-Investigation approfondie requise (statut RegTools : Investigation). Demande adressée à ${agenceNote} pour obtenir les pièces justificatives (origine des fonds, justificatif de résidence/identité à jour ou avenant) avant de statuer entre clôture ou DS CTAF.`;
+Alerte système interne du simulateur 3 niveaux (distincte des alertes générées nativement par RegTools). Investigation approfondie requise (statut RegTools : Investigation). Demande adressée à ${agenceNote} pour obtenir les pièces justificatives (origine des fonds, justificatif de résidence/identité à jour ou avenant) avant de statuer entre clôture ou DS CTAF.`;
         motifSoupcon = `Aucune Déclaration de Soupçon (DS) à ce stade : investigation complémentaire requise.
+[Origine : Alerte système interne du simulateur 3 niveaux, et non une alerte générée par RegTools]
 
 Critère(s) ayant motivé l'investigation :
 ${motifsNiv2.map(m => `- ${m}`).join("\n")}
@@ -1382,6 +1414,10 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
             produit_info: productInfo,
             doit_declarer_ctaf: decision === "DECLARATION_SOUPCON",
             niveau_decision: decision === "DECLARATION_SOUPCON" ? 3 : decision === "INVESTIGATION_REQUISE" ? 2 : 1,
+            alerte_systeme: decision !== "CLOTURE_SANS_SUITE",
+            origine_alerte_3_niveaux: decision !== "CLOTURE_SANS_SUITE"
+                ? (suspicionAssessment.originNote || "Alerte système interne (Simulateur 3 niveaux), et non une alerte générée par RegTools.")
+                : null,
             badge_decision: suspicionAssessment.badgeLabel,
             motifs_decision: suspicionAssessment.motifs,
             regle_declenchee: regleDeclenchee,

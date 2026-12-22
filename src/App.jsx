@@ -333,7 +333,46 @@ function App() {
         deleteClient={deleteClient}
         getDot={getDot}
         onImport={(newClients) => {
-          const withResults = newClients.map(c => ({
+          const parseFlexDate = (d) => {
+            if (!d) return null;
+            if (typeof d === 'number' && d > 20000 && d < 80000) {
+              return new Date((d - 25569) * 86400 * 1000);
+            }
+            const s = String(d).trim();
+            const fr = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+            if (fr) return new Date(`${fr[3]}-${fr[2]}-${fr[1]}`);
+            const parsed = new Date(s);
+            return isNaN(parsed.getTime()) ? null : parsed;
+          };
+
+          const groups = new Map();
+          newClients.forEach((c, idx) => {
+            const clientKey = String(c.id || c.cin || c.nom || `row_${idx}`).trim().toUpperCase();
+            if (!groups.has(clientKey)) groups.set(clientKey, []);
+            groups.get(clientKey).push({ c, dt: parseFlexDate(c.dateOperation || c.EFF_QUIT || c.dateSouscription) });
+          });
+
+          const enriched = newClients.map((c, idx) => {
+            const amt = Number(c.paiementEspeces || (c.isEspeces ? c.prime : 0) || 0);
+            const isCashRow = !!c.isEspeces || !c.M && !c.MODE_PAIEMENT || amt > 0;
+            if (c.cumulEspeces1An > 0 || !isCashRow || amt <= 0 || amt > 5000) return c;
+            const clientKey = String(c.id || c.cin || c.nom || `row_${idx}`).trim().toUpperCase();
+            const peers = groups.get(clientKey) || [];
+            const myDate = parseFlexDate(c.dateOperation || c.EFF_QUIT || c.dateSouscription);
+            const sum1An = peers.reduce((acc, p) => {
+              const pAmt = Number(p.c.paiementEspeces || (p.c.isEspeces ? p.c.prime : 0) || 0);
+              const pCash = !!p.c.isEspeces || (!p.c.M && !p.c.MODE_PAIEMENT && pAmt > 0);
+              if (!pCash || pAmt <= 0 || pAmt > 5000) return acc;
+              if (myDate && p.dt) {
+                const diffDays = Math.abs((myDate - p.dt) / (1000 * 60 * 60 * 24));
+                if (diffDays > 365) return acc;
+              }
+              return acc + pAmt;
+            }, 0);
+            return sum1An > amt ? { ...c, cumulEspeces1An: sum1An } : c;
+          });
+
+          const withResults = enriched.map(c => ({
             ...c,
             analysis: checkAlert(c)
           }));
@@ -488,6 +527,7 @@ const Sidebar = ({ clients, selId, selectClient, addClient, deleteClient, getDot
           if (k === 'rachat') obj.valeurRachat = Number(val);
           if (k === 'augmentation') obj.augmentationCapital = Number(val);
           if (k === 'especes' || k === 'amount') obj.paiementEspeces = Number(val);
+          if (k === 'cumul_especes_1an' || k === 'cumulespeces1an' || k === 'cumul_1an' || k === 'somme_primes_1an') obj.cumulEspeces1An = Number(val);
 
           // 4. Mode de paiement
           if (k === 'm') {
@@ -635,16 +675,26 @@ const ResultPanel = ({ results, client, riskScore, suspicionAssessment }) => {
               if (!assessment) return null;
               if (assessment.doitDeclarer) {
                 return (
-                  <span className="badge-ds-recommandee" title={(assessment.motifs || []).join(" · ")}>
-                    🔴 DS Recommandée
-                  </span>
+                  <>
+                    <span className="badge-ds-recommandee" title={(assessment.motifs || []).join(" · ")}>
+                      🔴 DS Recommandée
+                    </span>
+                    <span className="chip c-blu" title={assessment.originNote || "Alerte système interne (Simulateur 3 niveaux), et non une alerte générée par RegTools."}>
+                      ⚙️ Alerte système (et non RegTools)
+                    </span>
+                  </>
                 );
               }
               if (assessment.niveau === 2) {
                 return (
-                  <span className="badge-investigation" title={(assessment.motifs || []).join(" · ")}>
-                    🟠 Investigation requise
-                  </span>
+                  <>
+                    <span className="badge-investigation" title={(assessment.motifs || []).join(" · ")}>
+                      🟠 Investigation requise
+                    </span>
+                    <span className="chip c-blu" title={assessment.originNote || "Alerte système interne (Simulateur 3 niveaux), et non une alerte générée par RegTools."}>
+                      ⚙️ Alerte système (et non RegTools)
+                    </span>
+                  </>
                 );
               }
               return (
@@ -1131,7 +1181,7 @@ const SettingsPanel = () => {
           <div style={{ marginTop: 20, background: 'var(--bg-accent)', padding: 14, borderRadius: 8, fontSize: '0.84rem' }}>
             <strong>💡 Principes d'intégration & Règles de gestion AML (13 Branches) :</strong>
             <ul style={{ margin: '8px 0 0 0', paddingLeft: 20 }}>
-              <li><strong>Branches Non-Vie / IRDS (<code>A</code>, <code>I</code>, <code>M</code>, <code>C</code>, <code>N</code>, <code>Q</code>, <code>R</code>, <code>T</code>, <code>G</code>) :</strong> Rattachées au système opérationnel <code>Auto/Irds</code>. Évaluées automatiquement sur les <strong>Scénarios 01</strong> (Capitaux assurés), <strong>02</strong> (Primes de souscription) et <strong>10</strong> (Paiements en espèces &gt; 1 000 DT / 3 000 DT / 5 000 DT).</li>
+              <li><strong>Branches Non-Vie / IRDS (<code>A</code>, <code>I</code>, <code>M</code>, <code>C</code>, <code>N</code>, <code>Q</code>, <code>R</code>, <code>T</code>, <code>G</code>) :</strong> Rattachées au système opérationnel <code>Auto/Irds</code>. Évaluées automatiquement sur les <strong>Scénarios 01</strong> (Capitaux assurés : 70k / 150k / 200k / 500k), <strong>02</strong> (Primes : 1 300 / 3 000 / 3 500 / 7 000 DT) et <strong>10</strong> (Paiements en espèces &gt; 5 000 DT ou primes ≤ 5 000 DT cumulant &gt; 10 000 DT sur 1 an).</li>
               <li><strong>Branche Temporaire Décès Dégressif & Emprunteur (<code>V</code> - Codes 700 TD_DEGRESS, 701 PREVOYANCE) :</strong> Assurance Vie Emprunteur (crédits BNA, conventions SONEDE, OMMP, RNTA, OACA, CNRPS, ONAS, Éducation). Capitaux décès dégressifs adossés à des financements. Surveillance des bénéficiaires délégués (Scénario 07) et règlements espèces (Scénario 10).</li>
               <li><strong>Branche Risques Techniques (<code>Q</code> - Codes 260 BDM, 261 TRC, 263 TRI, 267 TRE, 268 EDC) :</strong> Chantiers BTP, engins et bris de machines. Capitaux garantis colossaux (souvent &gt; 10M DT). Surveillance des capitaux assurés et des grands comptes.</li>
               <li><strong>Branche Responsabilité Civile & Risques Divers (<code>R</code> - Codes 220 VOL, 230 RC, 231 DECENNALE, 240 DDE, 250 BDG, 290 RC_COMPT) :</strong> RC Professionnelles (avocats, experts-comptables, médecins, architectes) et RC Décennale. Évaluée sur les capitaux et primes.</li>
@@ -1311,6 +1361,10 @@ const GlobalPanel = ({ clients, results, runAll, selectClient, setTab }) => {
   };
 
   const dsCount = clients.filter(c => resolveClientAssessment(c, results[c.id])?.doitDeclarer).length;
+  const sysAlertCount = clients.filter(c => {
+    const a = resolveClientAssessment(c, results[c.id]);
+    return a && a.niveau >= 2;
+  }).length;
 
   return (
     <div>
@@ -1318,6 +1372,11 @@ const GlobalPanel = ({ clients, results, runAll, selectClient, setTab }) => {
         <div className="panel-t" style={{ margin: 0 }}>Vue globale — Backtesting portefeuille</div>
         <button className="run-all" onClick={runAll}>▶ Analyser tous les clients</button>
       </div>
+      {sysAlertCount > 0 && (
+        <div style={{ marginBottom: 12, padding: "8px 12px", borderRadius: 8, background: "rgba(59, 130, 246, 0.08)", border: "1px solid rgba(59, 130, 246, 0.25)", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+          ⚙️ <strong>Impact sur les 3 niveaux :</strong> les alertes « 🟠 Investigation requise » et « 🔴 DS Recommandée » sont des alertes système internes du simulateur, et non des alertes générées par RegTools.
+        </div>
+      )}
       <div className="stat-g">
         <StatBox label="Clients" value={clients.length} />
         <StatBox label="Analysés" value={Object.keys(results).length} />
@@ -1357,13 +1416,23 @@ const GlobalPanel = ({ clients, results, runAll, selectClient, setTab }) => {
                   {!assessment ? (
                     <span className="v-SKIP">—</span>
                   ) : assessment.doitDeclarer ? (
-                    <span className="badge-ds-recommandee" title={(assessment.motifs || []).join(" · ")}>
-                      🔴 DS Recommandée
-                    </span>
+                    <div>
+                      <span className="badge-ds-recommandee" title={(assessment.motifs || []).join(" · ")}>
+                        🔴 DS Recommandée
+                      </span>
+                      <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: 3 }}>
+                        ⚙️ Alerte système (non RegTools)
+                      </div>
+                    </div>
                   ) : assessment.niveau === 2 ? (
-                    <span className="badge-investigation" title={(assessment.motifs || []).join(" · ")}>
-                      🟠 Investigation requise
-                    </span>
+                    <div>
+                      <span className="badge-investigation" title={(assessment.motifs || []).join(" · ")}>
+                        🟠 Investigation requise
+                      </span>
+                      <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: 3 }}>
+                        ⚙️ Alerte système (non RegTools)
+                      </div>
+                    </div>
                   ) : (
                     <span className="badge-cloture">
                       {nb > 0 ? "🟢 Clôture recommandée" : "🟢 Conforme"}
@@ -1609,6 +1678,7 @@ const AlertSimPanel = ({ activeClient, selId, updateField, addClient, lancerHist
             {showAvance && <Field label="Montant de l'avance demandée (DT)" type="number" min="0" value={currentData.montantAvance} onChange={e => set("montantAvance", +e.target.value)} />}
             {showAug && <Field label="Ratio augmentation capital (ex: 2.5)" type="number" step="0.1" min="0" value={currentData.augmentationCapital} onChange={e => set("augmentationCapital", +e.target.value)} />}
             <Field label="Paiement en espèces (DT)" type="number" min="0" value={currentData.paiementEspeces} onChange={e => set("paiementEspeces", +e.target.value)} />
+            <Field label="Cumul primes espèces sur 1 an (DT)" type="number" min="0" value={currentData.cumulEspeces1An || 0} onChange={e => set("cumulEspeces1An", +e.target.value)} />
           </div>
 
           <div className="sec">Détails temporels / Multiplicité</div>
@@ -1649,13 +1719,23 @@ const AlertSimPanel = ({ activeClient, selId, updateField, addClient, lancerHist
                   <div className="sim-verdict-title" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <span>Alerte : <strong>{resultat.alert ? "OUI" : "NON"}</strong></span>
                     {resultat.suspicionAssessment?.doitDeclarer ? (
-                      <span className="badge-ds-recommandee" title={(resultat.suspicionAssessment.motifs || []).join(" · ")}>
-                        🔴 DS Recommandée
-                      </span>
+                      <>
+                        <span className="badge-ds-recommandee" title={(resultat.suspicionAssessment.motifs || []).join(" · ")}>
+                          🔴 DS Recommandée
+                        </span>
+                        <span className="chip c-blu" style={{ fontSize: "0.74rem" }}>
+                          ⚙️ Alerte système (et non RegTools)
+                        </span>
+                      </>
                     ) : resultat.suspicionAssessment?.niveau === 2 ? (
-                      <span className="badge-investigation" title={(resultat.suspicionAssessment.motifs || []).join(" · ")}>
-                        🟠 Investigation requise
-                      </span>
+                      <>
+                        <span className="badge-investigation" title={(resultat.suspicionAssessment.motifs || []).join(" · ")}>
+                          🟠 Investigation requise
+                        </span>
+                        <span className="chip c-blu" style={{ fontSize: "0.74rem" }}>
+                          ⚙️ Alerte système (et non RegTools)
+                        </span>
+                      </>
                     ) : (
                       <span className="badge-cloture">
                         {resultat.alert ? "🟢 Clôture recommandée" : "🟢 Conforme"}
@@ -1759,7 +1839,8 @@ const SeuilsTable = ({ profil, groupe }) => {
     { label: "Valeur prime (Sec. 3)", val: SEUILS.ind3[groupe]?.[risque], unit: "DT" },
     { label: "Valeur rachat (Sec. 4)", val: SEUILS.ind4[groupe]?.[risque], unit: "DT" },
     { label: "Ratio augmentation (Sec. 5)", val: SEUILS.ind5[risque], unit: "x" },
-    { label: "Paiement espèces (Sec. 10)", val: SEUILS.ind10.seuil, unit: "DT" },
+    { label: "Paiement espèces unitaire (Sec. 10)", val: SEUILS.ind10.seuil, unit: "DT" },
+    { label: "Fractionnement espèces 1 an (primes ≤ 5 000 DT)", val: SEUILS.ind10.seuilCumul1An, unit: "DT" },
   ];
   return (
     <table className="sim-seuils-table">
@@ -1770,7 +1851,7 @@ const SeuilsTable = ({ profil, groupe }) => {
             <td>{r.label}</td>
             <td className="sim-seuil-val">
               {r.val != null
-                ? (r.unit === "DT" ? `> ${r.val.toLocaleString("fr-TN")} DT` : `≥ x${r.val}`)
+                ? (r.unit === "DT" ? `> ${r.val.toLocaleString("fr-FR", { useGrouping: "always" })} DT` : `≥ x${r.val}`)
                 : "—"}
             </td>
           </tr>
@@ -1823,6 +1904,10 @@ const InfoBox = ({ text }) => (
 const BulkAnalysisView = ({ data, onClear }) => {
   const alertCount = data.filter(d => d.analysis.alert).length;
   const dsCount = data.filter(d => (d.analysis.suspicionAssessment || evaluateStrongSuspicion(d, d.analysis)).doitDeclarer).length;
+  const sysAlertCount = data.filter(d => {
+    const a = d.analysis.suspicionAssessment || evaluateStrongSuspicion(d, d.analysis);
+    return a && a.niveau >= 2;
+  }).length;
   return (
     <div className="card anim-up">
       <div className="card-hd">
@@ -1835,6 +1920,11 @@ const BulkAnalysisView = ({ data, onClear }) => {
             {dsCount > 0 && (
               <span className="badge-ds-recommandee">
                 🔴 {dsCount} DS Recommandée{dsCount > 1 ? 's' : ''}
+              </span>
+            )}
+            {sysAlertCount > 0 && (
+              <span className="chip c-blu" style={{ fontSize: '0.75rem' }}>
+                ⚙️ Alertes système 3 niveaux (et non RegTools)
               </span>
             )}
           </div>
@@ -1879,13 +1969,23 @@ const BulkAnalysisView = ({ data, onClear }) => {
                   </td>
                   <td>
                     {assessment.doitDeclarer ? (
-                      <span className="badge-ds-recommandee" title={(assessment.motifs || []).join(" · ")}>
-                        🔴 DS Recommandée
-                      </span>
+                      <div>
+                        <span className="badge-ds-recommandee" title={(assessment.motifs || []).join(" · ")}>
+                          🔴 DS Recommandée
+                        </span>
+                        <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: 3 }}>
+                          ⚙️ Alerte système (non RegTools)
+                        </div>
+                      </div>
                     ) : assessment.niveau === 2 ? (
-                      <span className="badge-investigation" title={(assessment.motifs || []).join(" · ")}>
-                        🟠 Investigation requise
-                      </span>
+                      <div>
+                        <span className="badge-investigation" title={(assessment.motifs || []).join(" · ")}>
+                          🟠 Investigation requise
+                        </span>
+                        <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: 3 }}>
+                          ⚙️ Alerte système (non RegTools)
+                        </div>
+                      </div>
                     ) : (
                       <span className="badge-cloture">
                         {hasAlert ? "🟢 Clôture recommandée" : "🟢 Conforme"}

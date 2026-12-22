@@ -104,22 +104,22 @@ export function parseMontantDT(val, defaultValue = 0) {
  */
 export const SEUILS = {
   ind2: {
-    faible: { "RM/RF": 50000, "RE": 30000 },
-    moyen: { "RM/RF": 150000, "RE": 80000 },
+    faible: { "RM/RF": 70000, "RE": 50000 },
+    moyen: { "RM/RF": 150000, "RE": 100000 },
     retraite: { "RM/RF": 200000, "RE": 160000 },
-    eleve: { "RM/RF": 500000, "RE": 200000 },
+    eleve: { "RM/RF": 500000, "RE": 250000 },
   },
   ind3: {
-    faible: { "RM/RF": 1000, "RE": 400 },
-    moyen: { "RM/RF": 2500, "RE": 1000 },
-    retraite: { "RM/RF": 3000, "RE": 2000 },
-    eleve: { "RM/RF": 6000, "RE": 3000 },
+    faible: { "RM/RF": 1300, "RE": 800 },
+    moyen: { "RM/RF": 3000, "RE": 1500 },
+    retraite: { "RM/RF": 3500, "RE": 2500 },
+    eleve: { "RM/RF": 7000, "RE": 3500 },
   },
   ind4: {
-    faible: { "RM/RF": 20000, "RE": 10000 },
-    moyen: { "RM/RF": 30000, "RE": 15000 },
-    retraite: { "RM/RF": 50000, "RE": 30000 },
-    eleve: { "RM/RF": 100000, "RE": 50000 },
+    faible: { "RM/RF": 30000, "RE": 20000 },
+    moyen: { "RM/RF": 40000, "RE": 25000 },
+    retraite: { "RM/RF": 60000, "RE": 40000 },
+    eleve: { "RM/RF": 100000, "RE": 60000 },
   },
   ind5: {
     "RM/RF": 2,
@@ -128,11 +128,13 @@ export const SEUILS = {
   ind8: {
     faible: 400000,
     moyen: 800000,
+    retraite: 800000,
     eleve: 1000000,
-    retraite: 400000,
   },
   ind10: {
-    seuil: 5000
+    seuil: 5000,
+    seuilCumul1An: 10000,
+    seuilUnitaireMax: 5000
   }
 };
 
@@ -286,6 +288,7 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
     variantSeed: Number(client.variantSeed || 0),
     delai_jours: matchInfo.delai_jours,
     depasseSeuil: matchInfo.depasseSeuil,
+    isFractionnement1An: !!matchInfo.isFractionnement1An,
     estCumulMultiContrats: !!client.estCumulMultiContrats,
     capitalContratFmt: client.capitalContratFmt || null,
     matchRule: matchInfo.rule
@@ -636,6 +639,11 @@ export function detectBranchAndSystem(profile = {}) {
     return { code: "A", nom: m.nom, branche: "Non-Vie", source_system: "Auto/Irds", isVie: false, isHabitation: false, isNonVieIrds: true };
   }
 
+  if (String(profile.source_system || "").toLowerCase().includes("vie") || String(profile.branche || "").toLowerCase() === "vie") {
+    const m = BRANCHES_MAPPING.E;
+    return { code: "E", nom: m.nom, branche: "Vie", source_system: profile.source_system || "vie encaissement", isVie: true, isHabitation: false, isNonVieIrds: false };
+  }
+
   // Par défaut Non-Vie / Auto/Irds
   return { code: "A", nom: "Non-Vie / Auto/IRDS", branche: "Non-Vie", source_system: "Auto/Irds", isVie: false, isHabitation: false, isNonVieIrds: true };
 }
@@ -786,13 +794,18 @@ export function checkAlert(profile = {}) {
   // Augmentation ratio
   const ratioAugment = Number(profile.augmentationCapital || (profile.capital && profile.Capital_previous ? profile.capital / profile.Capital_previous : 0));
   // Capital Vie (fin de contrat)
-  const capVieFin = Number(profile.capitalAssureVie ?? profile.Capital_fin_contrat ?? (isVieEpargne ? capNonVie : 0));
+  const isVieTx = isVieEpargne || sourceSys.includes("vie") || !!profile.produitVie;
+  const capVieFin = Number(profile.capitalAssureVie ?? profile.Capital_fin_contrat ?? (isVieTx ? capNonVie : 0));
   // Primes cumulées Vie
-  const primesVieTotales = Number(profile.primesVieTotales || profile["montant total des primes versees"] || (isVieEpargne ? primeNonVie : 0));
+  const primesVieTotales = Number(profile.primesVieTotales || profile["montant total des primes versees"] || (isVieTx ? primeNonVie : 0));
   // Espèces
   const especes = Number(profile.paiementEspeces || profile.amount || profile.montant || (String(profile.M).trim() === "1" ? primeNonVie : 0));
-  const modePaiement = String(profile.MODE_PAIEMENT || profile.M || profile.modePaiement || "").toUpperCase().trim();
-  const isModeEspeces = modePaiement === "ESPECE" || modePaiement === "ESPEC" || modePaiement === "1" || !!profile.isEspeces;
+  const modePaiement = String(profile.MODE_PAIEMENT || profile.M || profile.modePaiement || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .trim();
+  const isModeEspeces = modePaiement.startsWith("ESPEC") || modePaiement === "CASH" || modePaiement === "1" || !!profile.isEspeces;
 
   const indicators = [];
 
@@ -1028,25 +1041,44 @@ export function checkAlert(profile = {}) {
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // 10. SCÉNARIO 10 : Paiement en espèce (> 5 000 DT)
+  // 10. SCÉNARIO 10 : Paiement en espèce (> 5 000 DT ou cumul 1 an > 10 000 DT avec primes <= 5 000 DT)
   // ─────────────────────────────────────────────────────────────────────────────
   {
     const scen = AML_SCENARIOS[9];
-    const rule = scen.sousRegles[0];
-    const depasseSeuil = especes > rule.seuilDT || especes > rule.seuilMillimes;
-    const isAlert = depasseSeuil && (isModeEspeces || !modePaiement);
-    const decisions = isAlert ? generateDecisionsForScenario(scen, { valeurFmt: `${formatAmountTN(especes)} DT`, rule }, profile) : null;
+    const ruleUnitaire = scen.sousRegles[0];
+    const ruleCumul = scen.sousRegles[1];
+    const isCashChannel = isModeEspeces || !modePaiement;
+    const depasseUnitaire = isCashChannel && (especes > ruleUnitaire.seuilDT || especes > ruleUnitaire.seuilMillimes);
+    const cumul1An = Number(profile.cumulEspeces1An || profile.cumulPrimesEspeces1An || profile.sommePrimesEspeces1An || 0);
+    const depasseCumul1An = isCashChannel && especes <= ruleCumul.seuilUnitaireMaxDT && (cumul1An > ruleCumul.seuilDT || cumul1An > ruleCumul.seuilMillimes);
+    const isFractionnement1An = !depasseUnitaire && depasseCumul1An;
+    const isAlert = depasseUnitaire || depasseCumul1An;
+    const activeRule = isFractionnement1An ? ruleCumul : ruleUnitaire;
+    const decisions = isAlert
+      ? generateDecisionsForScenario(scen, {
+        valeurFmt: `${formatAmountTN(isFractionnement1An ? cumul1An : especes)} DT`,
+        rule: activeRule,
+        isFractionnement1An
+      }, profile)
+      : null;
 
     indicators.push({
       id: scen.id,
       code: scen.code,
       label: scen.description,
       alerte: isAlert,
-      regle: "Paiement en espèces > 5 000 DT (5 000 000 millimes), Article 13 Loi 2015-26",
-      valeurs: `${formatAmountTN(especes)} DT ${isModeEspeces ? "(Mode Espèces)" : ""}`,
-      seuil: "5 000 DT",
+      isFractionnement1An,
+      cumulEspeces1An: cumul1An,
+      regle: isFractionnement1An
+        ? "Primes espèces <= 5 000 DT avec somme encaissée sur 1 an > 10 000 DT"
+        : "Paiement en espèces > 5 000 DT OU primes <= 5 000 DT cumulant > 10 000 DT sur 1 an, Article 13 Loi 2015-26",
+      valeurs: isFractionnement1An
+        ? `${formatAmountTN(cumul1An)} DT / 1 an (prime ${formatAmountTN(especes)} DT)`
+        : `${formatAmountTN(especes)} DT ${isModeEspeces ? "(Mode Espèces)" : ""}`,
+      seuil: isFractionnement1An ? "> 10 000 DT / 1 an (primes <= 5 000 DT)" : "5 000 DT (ou 10 000 DT / 1 an)",
       gravite: scen.gravite,
       branche: scen.branche,
+      sousRegleDeclenchee: isAlert ? activeRule : null,
       decisions
     });
   }
@@ -1191,6 +1223,9 @@ export function evaluateStrongSuspicion(profile = {}, alertData = {}) {
     profile.riskValue === "Risque Elevé" ||
     !!profile.niveauRisqueElevé;
   const primeVal = Number(profile.prime || 0);
+  const scen10Ind = alertes.find(a => (a.code || `SCEN_${String(a.id).padStart(2, "0")}`) === "SCEN_10");
+  const cumul1AnVal = Number(profile.cumulEspeces1An || profile.cumulPrimesEspeces1An || profile.sommePrimesEspeces1An || scen10Ind?.cumulEspeces1An || 0);
+  const isFractionnementEspeces = !!scen10Ind?.isFractionnement1An || (codes.has("SCEN_10") && cumul1AnVal > 10000 && Number(profile.paiementEspeces ?? primeVal) <= 5000);
 
   // ── NIVEAU 3 : SOUPÇON FORT (Faisceau d'indices concordants → DS / CTAF) ──
   const motifsDS = [];
@@ -1203,7 +1238,13 @@ export function evaluateStrongSuspicion(profile = {}, alertData = {}) {
   }
 
   if (codes.has("SCEN_10") && isSansRevenu) {
-    motifsDS.push("Paiement en espèces > 5 000 DT pour un profil sans revenu régulier déclaré (risque de prête-nom / origine opaque)");
+    motifsDS.push(
+      isFractionnementEspeces
+        ? "Fractionnement en espèces sur 1 an (> 10 000 DT par primes <= 5 000 DT) pour un profil sans revenu régulier déclaré"
+        : "Paiement en espèces > 5 000 DT pour un profil sans revenu régulier déclaré (risque de prête-nom / origine opaque)"
+    );
+  } else if (isFractionnementEspeces && isRE) {
+    motifsDS.push("Fractionnement potentiel en espèces (> 10 000 DT cumulés sur 1 an par primes <= 5 000 DT) pour un client classé Risque Élevé (RE)");
   } else if (
     codes.has("SCEN_10") &&
     isRE &&
@@ -1240,6 +1281,8 @@ export function evaluateStrongSuspicion(profile = {}, alertData = {}) {
       decision: "DECLARATION_SOUPCON",
       statutRegTools: "Investigation",
       doitDeclarer: true,
+      isSystemAlert: true,
+      originNote: "Alerte système interne (Simulateur 3 niveaux), et non une alerte générée par RegTools.",
       badgeLabel: "🔴 DS Recommandée",
       motifs: motifsDS
     };
@@ -1248,6 +1291,11 @@ export function evaluateStrongSuspicion(profile = {}, alertData = {}) {
   // ── NIVEAU 2 : INVESTIGATION REQUISE (Demande de justificatifs en agence) ──
   const motifsInv = [];
 
+  if (isFractionnementEspeces) {
+    motifsInv.push(
+      `Fractionnement potentiel en espèces : primes <= 5 000 DT cumulant ${formatAmountTN(cumul1AnVal || 10000)} DT sur 1 an (> 10 000 DT) ; vérification d'origine des fonds et absence de contournement du seuil requise`
+    );
+  }
   if (isSansRevenu && (alertes.length > 0 || primeVal > 1000)) {
     motifsInv.push("Profil sans revenu régulier déclaré (étudiant / sans profession) nécessitant un justificatif d'origine des fonds");
   }
@@ -1270,6 +1318,8 @@ export function evaluateStrongSuspicion(profile = {}, alertData = {}) {
       decision: "INVESTIGATION_REQUISE",
       statutRegTools: "Investigation",
       doitDeclarer: false,
+      isSystemAlert: true,
+      originNote: "Alerte système interne (Simulateur 3 niveaux), et non une alerte générée par RegTools.",
       badgeLabel: "🟠 Investigation requise",
       motifs: motifsInv
     };
@@ -1281,6 +1331,8 @@ export function evaluateStrongSuspicion(profile = {}, alertData = {}) {
     decision: "CLOTURE_SANS_SUITE",
     statutRegTools: "Clôturé",
     doitDeclarer: false,
+    isSystemAlert: false,
+    originNote: null,
     badgeLabel: alertes.length > 0 ? "🟢 Clôture recommandée" : "🟢 Conforme",
     motifs: []
   };
@@ -1310,6 +1362,7 @@ export function buildStrongSuspicionCTAFText(profile = {}, alertes = [], assessm
     : "- Faisceau d'indices concordants sans justification économique probante.";
 
   return `DÉCLARATION DE SOUPÇON RECOMMANDÉE (Réf: CTAF - Article 20 Loi n°2015-26 & Règlement CGA n°2019-02)
+[Origine : Alerte système interne du simulateur 3 niveaux, et non une alerte générée par RegTools]
 
 1. EXPOSÉ FACTUEL :
 Sociétaire : ${nom} (Profession déclarée : ${profession}, Profil de risque : ${risque}).

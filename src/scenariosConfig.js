@@ -66,14 +66,14 @@ export const AML_SCENARIOS = [
     champCible: "max_cap",
     unite: "TND",
     sousRegles: [
-      { id: 1, groupe: "groupe1", risqueEleve: false, seuilMillimes: 50000000, seuilDT: 50000, label: "G1 (Élève/Étudiant/Sans prof/Indép) - Risque Normal/Modéré" },
-      { id: 2, groupe: "groupe1", risqueEleve: true, seuilMillimes: 30000000, seuilDT: 30000, label: "G1 (Élève/Étudiant/Sans prof/Indép) - Risque Élevé" },
+      { id: 1, groupe: "groupe1", risqueEleve: false, seuilMillimes: 70000000, seuilDT: 70000, label: "G1 (Élève/Étudiant/Sans prof/Indép) - Risque Normal/Modéré" },
+      { id: 2, groupe: "groupe1", risqueEleve: true, seuilMillimes: 50000000, seuilDT: 50000, label: "G1 (Élève/Étudiant/Sans prof/Indép) - Risque Élevé" },
       { id: 3, groupe: "groupe2", risqueEleve: false, seuilMillimes: 150000000, seuilDT: 150000, label: "G2 (Salarié/Fonctionnaire) - Risque Normal/Modéré" },
-      { id: 4, groupe: "groupe2", risqueEleve: true, seuilMillimes: 80000000, seuilDT: 80000, label: "G2 (Salarié/Fonctionnaire) - Risque Élevé" },
+      { id: 4, groupe: "groupe2", risqueEleve: true, seuilMillimes: 100000000, seuilDT: 100000, label: "G2 (Salarié/Fonctionnaire) - Risque Élevé" },
       { id: 5, groupe: "groupe3", risqueEleve: false, seuilMillimes: 200000000, seuilDT: 200000, label: "G3 (Retraité) - Risque Normal/Modéré" },
       { id: 6, groupe: "groupe3", risqueEleve: true, seuilMillimes: 160000000, seuilDT: 160000, label: "G3 (Retraité) - Risque Élevé" },
       { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 500000000, seuilDT: 500000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Normal/Modéré" },
-      { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 200000000, seuilDT: 200000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Élevé" },
+      { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 250000000, seuilDT: 250000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Élevé" },
     ],
     motifClotureTemplate: (data) => {
       const p = data.primeFmt;
@@ -130,14 +130,14 @@ export const AML_SCENARIOS = [
     champCible: "PRIME_ENCAIS",
     unite: "TND",
     sousRegles: [
-      { id: 1, groupe: "groupe1", risqueEleve: false, seuilMillimes: 1000000, seuilDT: 1000, label: "G1 - Risque Normal/Modéré" },
-      { id: 2, groupe: "groupe1", risqueEleve: true, seuilMillimes: 400000, seuilDT: 400, label: "G1 - Risque Élevé" },
-      { id: 3, groupe: "groupe2", risqueEleve: false, seuilMillimes: 2500000, seuilDT: 2500, label: "G2 - Risque Normal/Modéré" },
-      { id: 4, groupe: "groupe2", risqueEleve: true, seuilMillimes: 1000000, seuilDT: 1000, label: "G2 - Risque Élevé" },
-      { id: 5, groupe: "groupe3", risqueEleve: false, seuilMillimes: 3000000, seuilDT: 3000, label: "G3 - Risque Normal/Modéré" },
-      { id: 6, groupe: "groupe3", risqueEleve: true, seuilMillimes: 2000000, seuilDT: 2000, label: "G3 - Risque Élevé" },
-      { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 6000000, seuilDT: 6000, label: "G4 - Risque Normal/Modéré" },
-      { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 3000000, seuilDT: 3000, label: "G4 - Risque Élevé" },
+      { id: 1, groupe: "groupe1", risqueEleve: false, seuilMillimes: 1300000, seuilDT: 1300, label: "G1 - Risque Normal/Modéré" },
+      { id: 2, groupe: "groupe1", risqueEleve: true, seuilMillimes: 800000, seuilDT: 800, label: "G1 - Risque Élevé" },
+      { id: 3, groupe: "groupe2", risqueEleve: false, seuilMillimes: 3000000, seuilDT: 3000, label: "G2 - Risque Normal/Modéré" },
+      { id: 4, groupe: "groupe2", risqueEleve: true, seuilMillimes: 1500000, seuilDT: 1500, label: "G2 - Risque Élevé" },
+      { id: 5, groupe: "groupe3", risqueEleve: false, seuilMillimes: 3500000, seuilDT: 3500, label: "G3 - Risque Normal/Modéré" },
+      { id: 6, groupe: "groupe3", risqueEleve: true, seuilMillimes: 2500000, seuilDT: 2500, label: "G3 - Risque Élevé" },
+      { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 7000000, seuilDT: 7000, label: "G4 - Risque Normal/Modéré" },
+      { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 3500000, seuilDT: 3500, label: "G4 - Risque Élevé" },
     ],
     motifClotureTemplate: (data) => {
       const hasBien = !data.isHabitation && data.valeurBienFmt && data.valeurBienDinars > 0;
@@ -185,14 +185,14 @@ export const AML_SCENARIOS = [
     champCible: "capital",
     unite: "TND",
     sousRegles: [
-      { id: 1, groupe: "groupe1", risqueEleve: false, seuilMillimes: 20000000, seuilDT: 20000, label: "G1 - Risque Normal/Modéré" },
-      { id: 2, groupe: "groupe1", risqueEleve: true, seuilMillimes: 10000000, seuilDT: 10000, label: "G1 - Risque Élevé" },
-      { id: 3, groupe: "groupe2", risqueEleve: false, seuilMillimes: 30000000, seuilDT: 30000, label: "G2 - Risque Normal/Modéré" },
-      { id: 4, groupe: "groupe2", risqueEleve: true, seuilMillimes: 15000000, seuilDT: 15000, label: "G2 - Risque Élevé" },
-      { id: 5, groupe: "groupe3", risqueEleve: false, seuilMillimes: 50000000, seuilDT: 50000, label: "G3 - Risque Normal/Modéré" },
-      { id: 6, groupe: "groupe3", risqueEleve: true, seuilMillimes: 30000000, seuilDT: 30000, label: "G3 - Risque Élevé" },
+      { id: 1, groupe: "groupe1", risqueEleve: false, seuilMillimes: 30000000, seuilDT: 30000, label: "G1 - Risque Normal/Modéré" },
+      { id: 2, groupe: "groupe1", risqueEleve: true, seuilMillimes: 20000000, seuilDT: 20000, label: "G1 - Risque Élevé" },
+      { id: 3, groupe: "groupe2", risqueEleve: false, seuilMillimes: 40000000, seuilDT: 40000, label: "G2 - Risque Normal/Modéré" },
+      { id: 4, groupe: "groupe2", risqueEleve: true, seuilMillimes: 25000000, seuilDT: 25000, label: "G2 - Risque Élevé" },
+      { id: 5, groupe: "groupe3", risqueEleve: false, seuilMillimes: 60000000, seuilDT: 60000, label: "G3 - Risque Normal/Modéré" },
+      { id: 6, groupe: "groupe3", risqueEleve: true, seuilMillimes: 40000000, seuilDT: 40000, label: "G3 - Risque Élevé" },
       { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 100000000, seuilDT: 100000, label: "G4 - Risque Normal/Modéré" },
-      { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 50000000, seuilDT: 50000, label: "G4 - Risque Élevé" },
+      { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 60000000, seuilDT: 60000, label: "G4 - Risque Élevé" },
     ],
     motifClotureTemplate: (data) => pickPhrase([
       `Clôture pour rachat justifié (${data.valeurFmt}) : ancienneté du ${data.produitCourt} vérifiée, fonds virés au souscripteur; rien à signaler.`,
@@ -327,7 +327,8 @@ export const AML_SCENARIOS = [
     sousRegles: [
       { id: 1, groupe: "groupe1", seuilMillimes: 400000000, seuilDT: 400000, label: "G1 (Élève/Étudiant/Sans prof/Indép) : Capital > 400 000 DT" },
       { id: 2, groupe: "groupe2", seuilMillimes: 800000000, seuilDT: 800000, label: "G2 (Salarié/Fonctionnaire) : Capital > 800 000 DT" },
-      { id: 3, groupe: "groupe4", seuilMillimes: 1000000000, seuilDT: 1000000, label: "G4 (Chef d'entreprise / Prof libérale) : Capital > 1 000 000 DT" }
+      { id: 3, groupe: "groupe3", seuilMillimes: 800000000, seuilDT: 800000, label: "G3 (Retraité) : Capital > 800 000 DT" },
+      { id: 4, groupe: "groupe4", seuilMillimes: 1000000000, seuilDT: 1000000, label: "G4 (Chef d'entreprise / Prof libérale) : Capital > 1 000 000 DT" }
     ],
     motifClotureTemplate: (data) => {
       const p = data.primeFmt;
@@ -387,16 +388,35 @@ export const AML_SCENARIOS = [
         seuilMillimes: 5000000,
         seuilDT: 5000,
         modesEspeces: ["ESPECE", "ESPEC", "1", 1],
-        label: "Montant > 5 000 DT (5 000 000 millimes) ET (MODE_PAIEMENT = ESPECE OU M = 1)"
+        label: "Montant unitaire > 5 000 DT (5 000 000 millimes) ET (MODE_PAIEMENT = ESPECE OU M = 1)"
+      },
+      {
+        id: 2,
+        seuilMillimes: 10000000,
+        seuilDT: 10000,
+        seuilUnitaireMaxDT: 5000,
+        dureeAns: 1,
+        modesEspeces: ["ESPECE", "ESPEC", "1", 1],
+        label: "Primes espèces unitaires <= 5 000 DT ET somme des primes encaissées sur 1 an > 10 000 DT"
       }
     ],
-    motifClotureTemplate: (data) => pickPhrase([
-      `Clôture pour opération conforme : encaissement espèces (${data.valeurFmt}) compatible avec le profil (${data.profNaturelle}), aucun fractionnement; rien à signaler.`,
-      `Règlement comptant de ${data.valeurFmt} justifié par l'activité (${data.profNaturelle}) sur ce ${data.produitCourt}; rien à déclarer.`,
-      `Clôture sans suite : versement espèces (${data.valeurFmt}) cohérent avec les flux du client (${data.profNaturelle}); RAS.`
-    ], data, "SCEN_10"),
+    motifClotureTemplate: (data) => {
+      if (data.isFractionnement1An) {
+        return pickPhrase([
+          `Clôture après justificatif sur cumul annuel espèces (${data.valeurFmt} sur 1 an via règlements <= 5 000 DT) cohérent avec les polices actives du client (${data.profNaturelle}); rien à signaler.`,
+          `Cumul des primes espèces sur 1 an (${data.valeurFmt}) justifié par les échéances régulières sur ${data.produitCourt} (${data.profNaturelle}), fractionnement écarté; rien à déclarer.`
+        ], data, "SCEN_10_CUMUL1Y");
+      }
+      return pickPhrase([
+        `Clôture pour opération conforme : encaissement espèces (${data.valeurFmt}) compatible avec le profil (${data.profNaturelle}), aucun fractionnement; rien à signaler.`,
+        `Règlement comptant de ${data.valeurFmt} justifié par l'activité (${data.profNaturelle}) sur ce ${data.produitCourt}; rien à déclarer.`,
+        `Clôture sans suite : versement espèces (${data.valeurFmt}) cohérent avec les flux du client (${data.profNaturelle}); RAS.`
+      ], data, "SCEN_10");
+    },
     noteInvestigationTemplate: (data) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Encaissement au comptant sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Paiement en liquidités de ${data.valeurFmt} (seuil légal 5 000 DT - Loi 2015-26).\n3. CONTRÔLE : Justification des espèces, cohérence avec la profession ${data.professionKyc || data.profession} et proportionnalité de la prime pour le produit ${data.produit}.`
+      data.isFractionnement1An
+        ? `1. OBJET DU CONTRÔLE & PRODUIT : Encaissements multiples en espèces sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Primes unitaires en espèces <= 5 000 DT dont la somme encaissée sur 1 an (${data.valeurFmt}) dépasse le seuil de 10 000 DT.\n3. CONTRÔLE : Vérifier l'absence de fractionnement destiné à contourner le seuil de 5 000 DT, l'origine des liquidités et la cohérence avec la profession ${data.professionKyc || data.profession}.`
+        : `1. OBJET DU CONTRÔLE & PRODUIT : Encaissement au comptant sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Paiement en liquidités de ${data.valeurFmt} (seuil légal 5 000 DT - Loi 2015-26).\n3. CONTRÔLE : Justification des espèces, cohérence avec la profession ${data.professionKyc || data.profession} et proportionnalité de la prime pour le produit ${data.produit}.`
   },
   {
     id: 11,
@@ -414,14 +434,14 @@ export const AML_SCENARIOS = [
     champCible: "Capital_fin_contrat",
     unite: "TND",
     sousRegles: [
-      { id: 1, groupe: "groupe1", risqueEleve: false, seuilMillimes: 50000000, seuilDT: 50000, label: "G1 (Élève/Étudiant/Sans prof/Indép) - Risque Normal/Modéré" },
-      { id: 2, groupe: "groupe1", risqueEleve: true, seuilMillimes: 30000000, seuilDT: 30000, label: "G1 (Élève/Étudiant/Sans prof/Indép) - Risque Élevé" },
+      { id: 1, groupe: "groupe1", risqueEleve: false, seuilMillimes: 70000000, seuilDT: 70000, label: "G1 (Élève/Étudiant/Sans prof/Indép) - Risque Normal/Modéré" },
+      { id: 2, groupe: "groupe1", risqueEleve: true, seuilMillimes: 50000000, seuilDT: 50000, label: "G1 (Élève/Étudiant/Sans prof/Indép) - Risque Élevé" },
       { id: 3, groupe: "groupe2", risqueEleve: false, seuilMillimes: 150000000, seuilDT: 150000, label: "G2 (Salarié/Fonctionnaire) - Risque Normal/Modéré" },
-      { id: 4, groupe: "groupe2", risqueEleve: true, seuilMillimes: 80000000, seuilDT: 80000, label: "G2 (Salarié/Fonctionnaire) - Risque Élevé" },
+      { id: 4, groupe: "groupe2", risqueEleve: true, seuilMillimes: 100000000, seuilDT: 100000, label: "G2 (Salarié/Fonctionnaire) - Risque Élevé" },
       { id: 5, groupe: "groupe3", risqueEleve: false, seuilMillimes: 200000000, seuilDT: 200000, label: "G3 (Retraité) - Risque Normal/Modéré" },
       { id: 6, groupe: "groupe3", risqueEleve: true, seuilMillimes: 160000000, seuilDT: 160000, label: "G3 (Retraité) - Risque Élevé" },
       { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 500000000, seuilDT: 500000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Normal/Modéré" },
-      { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 200000000, seuilDT: 200000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Élevé" },
+      { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 250000000, seuilDT: 250000, label: "G4 (Chef d'ent./Prof. lib.) - Risque Élevé" },
     ],
     motifClotureTemplate: (data) => {
       const p = data.primeFmt;
@@ -449,14 +469,14 @@ export const AML_SCENARIOS = [
     champCible: "montant total des primes versees",
     unite: "TND",
     sousRegles: [
-      { id: 1, groupe: "groupe1", risqueEleve: false, seuilMillimes: 1000000, seuilDT: 1000, label: "G1 - Risque Normal/Modéré" },
-      { id: 2, groupe: "groupe1", risqueEleve: true, seuilMillimes: 400000, seuilDT: 400, label: "G1 - Risque Élevé" },
-      { id: 3, groupe: "groupe2", risqueEleve: false, seuilMillimes: 2500000, seuilDT: 2500, label: "G2 - Risque Normal/Modéré" },
-      { id: 4, groupe: "groupe2", risqueEleve: true, seuilMillimes: 1000000, seuilDT: 1000, label: "G2 - Risque Élevé" },
-      { id: 5, groupe: "groupe3", risqueEleve: false, seuilMillimes: 3000000, seuilDT: 3000, label: "G3 - Risque Normal/Modéré" },
-      { id: 6, groupe: "groupe3", risqueEleve: true, seuilMillimes: 2000000, seuilDT: 2000, label: "G3 - Risque Élevé" },
-      { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 6000000, seuilDT: 6000, label: "G4 - Risque Normal/Modéré" },
-      { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 3000000, seuilDT: 3000, label: "G4 - Risque Élevé" },
+      { id: 1, groupe: "groupe1", risqueEleve: false, seuilMillimes: 1300000, seuilDT: 1300, label: "G1 - Risque Normal/Modéré" },
+      { id: 2, groupe: "groupe1", risqueEleve: true, seuilMillimes: 800000, seuilDT: 800, label: "G1 - Risque Élevé" },
+      { id: 3, groupe: "groupe2", risqueEleve: false, seuilMillimes: 3000000, seuilDT: 3000, label: "G2 - Risque Normal/Modéré" },
+      { id: 4, groupe: "groupe2", risqueEleve: true, seuilMillimes: 1500000, seuilDT: 1500, label: "G2 - Risque Élevé" },
+      { id: 5, groupe: "groupe3", risqueEleve: false, seuilMillimes: 3500000, seuilDT: 3500, label: "G3 - Risque Normal/Modéré" },
+      { id: 6, groupe: "groupe3", risqueEleve: true, seuilMillimes: 2500000, seuilDT: 2500, label: "G3 - Risque Élevé" },
+      { id: 7, groupe: "groupe4", risqueEleve: false, seuilMillimes: 7000000, seuilDT: 7000, label: "G4 - Risque Normal/Modéré" },
+      { id: 8, groupe: "groupe4", risqueEleve: true, seuilMillimes: 3500000, seuilDT: 3500, label: "G4 - Risque Élevé" },
     ],
     motifClotureTemplate: (data) => pickPhrase([
       `Clôture pour versements réguliers : primes (${data.valeurFmt}) en ligne avec les capacités d'épargne (${data.profNaturelle}); rien à signaler.`,

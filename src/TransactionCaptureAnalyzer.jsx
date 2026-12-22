@@ -807,7 +807,7 @@ export default function TransactionCaptureAnalyzer() {
                     onChange={(e) => handleContextOverrideChange('groupe', e.target.value)}
                   >
                     <option value="auto">Auto (Statut / LIB_PROF)</option>
-                    <option value="faible">G1 — Indép. / Étud. / Sans prof. (50k)</option>
+                    <option value="faible">G1 — Indép. / Étud. / Sans prof. (70k)</option>
                     <option value="moyen">G2 — Salarié / Fonct. (150k)</option>
                     <option value="retraite">G3 — Retraité (200k)</option>
                     <option value="eleve">G4 — Chef ent. / Prof. lib. (500k)</option>
@@ -872,13 +872,13 @@ export default function TransactionCaptureAnalyzer() {
               </div>
               <div>
                 <div className="verdict-tag">
-                  VERDICT DU CONTRÔLE AML · {isDS ? "NIVEAU 3 — SOUPÇON FORT" : isInvestigation ? "NIVEAU 2 — INVESTIGATION" : "NIVEAU 1 — CLÔTURE"}
+                  VERDICT DU CONTRÔLE AML · {isDS ? "NIVEAU 3 : SOUPÇON FORT (ALERTE SYSTÈME)" : isInvestigation ? "NIVEAU 2 : INVESTIGATION (ALERTE SYSTÈME)" : "NIVEAU 1 : CLÔTURE"}
                 </div>
                 <h3 className="verdict-heading">
                   {isCloture
                     ? "CLÔTURE DU DOSSIER RECOMMANDÉE (Soupçon écarté / Faux positif)"
                     : isDS
-                      ? "DÉCLARATION DE SOUPÇON RECOMMANDÉE (Soupçon fort caractérisé — CTAF)"
+                      ? "DÉCLARATION DE SOUPÇON RECOMMANDÉE (Soupçon fort caractérisé, CTAF)"
                       : "INVESTIGATION REQUISE (Vérification documentaire en agence)"}
                 </h3>
                 <div className="verdict-meta">
@@ -887,8 +887,21 @@ export default function TransactionCaptureAnalyzer() {
                   Mode : <strong>{analyse.mode_paiement_libelle || "Espèces (M=1)"}</strong> ·
                   Agence : <strong>{analyse.agence_libelle || agencyInfo.displayWithCode}</strong> ·
                   Risque : <span className={`risk-badge risk-${(analyse.niveau_risque || analyse.niveauRisque || "FAIBLE").toLowerCase()}`}>{analyse.niveau_risque || analyse.niveauRisque || "FAIBLE"}</span>
-                  {isDS && (
-                    <> · <span className="badge-ds-recommandee" style={{ marginLeft: 4 }}>🔴 DS Recommandée</span></>
+                  {(isDS || isInvestigation) && (
+                    <>
+                      {" · "}
+                      <span className={isDS ? "badge-ds-recommandee" : "badge-investigation"} style={{ marginLeft: 4 }}>
+                        {isDS ? "🔴 DS Recommandée" : "🟠 Investigation requise"}
+                      </span>
+                      {" "}
+                      <span
+                        className="chip c-blu"
+                        style={{ marginLeft: 4 }}
+                        title={analyse.origine_alerte_3_niveaux || "Alerte système interne (Simulateur 3 niveaux), et non une alerte générée par RegTools."}
+                      >
+                        ⚙️ Alerte système interne (et non RegTools)
+                      </span>
+                    </>
                   )}
                 </div>
               </div>
@@ -919,8 +932,11 @@ export default function TransactionCaptureAnalyzer() {
             >
               <div style={{ fontSize: '0.82rem', fontWeight: 700, color: isDS ? '#ef4444' : '#f59e0b', marginBottom: 4 }}>
                 {isDS
-                  ? "🔴 DS Recommandée — Critères cumulatifs de soupçon fort :"
-                  : "🟠 Investigation requise — Vérifications demandées avant toute décision de DS :"}
+                  ? "🔴 DS Recommandée : critères cumulatifs de soupçon fort :"
+                  : "🟠 Investigation requise : vérifications demandées avant toute décision de DS :"}
+              </div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginBottom: 6 }}>
+                ⚙️ Alerte système interne (Simulateur 3 niveaux), et non une alerte générée par RegTools.
               </div>
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.82rem' }}>
                 {analyse.motifs_decision.map((m, idx) => (
@@ -1040,7 +1056,7 @@ export default function TransactionCaptureAnalyzer() {
                         onChange={(e) => handleContextOverrideChange('groupe', e.target.value)}
                       >
                         <option value="auto">Auto (LIB_PROF)</option>
-                        <option value="faible">G1 — Indép. / Étud. (50k)</option>
+                        <option value="faible">G1 — Indép. / Étud. (70k)</option>
                         <option value="moyen">G2 — Salarié / Fonct. (150k)</option>
                         <option value="retraite">G3 — Retraité (200k)</option>
                         <option value="eleve">G4 — Chef ent. / Lib. (500k)</option>
@@ -1062,9 +1078,14 @@ export default function TransactionCaptureAnalyzer() {
                   </div>
                 </div>
 
-                {!montantRegToolsOverride && analyse.capital_contrat_dt > 0 && analyse.capital_contrat_dt <= 50000 && (activeCode === "SCEN_01" || activeCode === "SCEN_08" || activeCode === "SCEN_11") && (
+                {!montantRegToolsOverride && analyse.capital_contrat_dt > 0 && analyse.capital_contrat_dt <= 70000 && (activeCode === "SCEN_01" || activeCode === "SCEN_08" || activeCode === "SCEN_11") && (
                   <div style={{ marginTop: 8, fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
                     ℹ️ Les <strong>{analyse.capital_contrat_dt.toLocaleString('fr-TN')} DT</strong> viennent du champ <code>max_cap</code> / <code>VAL_VENTE</code> de cette police. Si RegTools affiche un cumul multi-contrats (ex. <code>80,000,000</code> = 80 000 DT), saisissez-le dans <em>« Cumul / Montant RegTools »</em> (ou collez la ligne <code>max_cap &gt; ...</code> avec le tableau).
+                  </div>
+                )}
+                {!montantRegToolsOverride && activeCode === "SCEN_10" && (
+                  <div style={{ marginTop: 8, fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                    ℹ️ Règle fractionnement <strong>SCEN_10</strong> : si cette quittance est <code>≤ 5 000 DT</code> mais que la somme des primes espèces sur <strong>1 an</strong> dépasse <code>10 000 DT</code>, saisissez ce cumul annuel (ex. <code>12000</code>) dans <em>« Cumul / Montant RegTools »</em>.
                   </div>
                 )}
 

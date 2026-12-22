@@ -30,6 +30,7 @@ export const CLIENT_VIDE = {
   nbChangementsBeneficiaire: 0,
   baytIIcoherent: false,
   paiementEspeces: 0,
+  cumulEspeces1An: 0,
   paysGafi: false,
   rachatMoins90j: false,
   souscriptionsMultiples: false,
