@@ -2385,3 +2385,133 @@ body {
 .scenarios-matrix .card:hover {
     border-color: var(--text-accent);
 }
+
+
+/* ─── RÉFÉRENCES RÉGLEMENTAIRES ─────────────────────────────────────────────── */
+.legal-open-btn {
+    background: var(--bg-ter);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    padding: 7px 11px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.legal-open-btn:hover { background: var(--bg-hover); }
+
+.legal-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(0, 0, 0, 0.66);
+    backdrop-filter: blur(3px);
+}
+.legal-modal {
+    width: min(860px, 100%);
+    max-height: min(88vh, 920px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-sec);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.4);
+}
+.legal-modal-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid var(--border-color);
+}
+.legal-modal-header h2 {
+    margin: 0;
+    font-size: 20px;
+    color: var(--text-primary);
+}
+.legal-modal-header p {
+    margin: 6px 0 0;
+    color: var(--text-secondary);
+    line-height: 1.45;
+}
+.legal-modal-close {
+    flex: 0 0 auto;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background: var(--bg-ter);
+    color: var(--text-primary);
+    cursor: pointer;
+    font-size: 24px;
+    line-height: 1;
+}
+.legal-modal-body {
+    overflow-y: auto;
+    padding: 18px 24px 24px;
+}
+.legal-modal-intro {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 16px;
+    padding: 14px 16px;
+    border-left: 3px solid var(--text-accent);
+    border-radius: var(--radius-sm);
+    background: var(--bg-accent);
+    line-height: 1.5;
+}
+.legal-article-card {
+    margin: 12px 0;
+    padding: 15px 16px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background: var(--bg-accent);
+}
+.legal-article-card h3 {
+    margin: 0 0 9px;
+    color: var(--text-primary);
+    font-size: 15px;
+}
+.legal-article-card p {
+    margin: 8px 0;
+    color: var(--text-secondary);
+    line-height: 1.55;
+}
+.legal-article-card .legal-quote {
+    color: var(--text-primary);
+    font-style: italic;
+}
+.legal-article-card a,
+.legal-modal-sources a {
+    color: var(--text-accent);
+    font-weight: 600;
+    text-decoration: none;
+}
+.legal-article-card a:hover,
+.legal-modal-sources a:hover { text-decoration: underline; }
+.legal-modal-sources {
+    display: grid;
+    gap: 7px;
+    padding: 14px 2px 2px;
+    font-size: 13px;
+}
+.legal-modal-sources span {
+    color: var(--text-secondary);
+    line-height: 1.45;
+}
+@media (max-width: 700px) {
+    .legal-open-btn { padding: 6px 8px; font-size: 11px; }
+    .legal-modal-overlay { padding: 8px; }
+    .legal-modal { max-height: 94vh; }
+    .legal-modal-header { padding: 16px; }
+    .legal-modal-header h2 { font-size: 17px; }
+    .legal-modal-body { padding: 12px 14px 18px; }
+}
