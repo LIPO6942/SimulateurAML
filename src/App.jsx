@@ -1021,7 +1021,7 @@ const SettingsPanel = () => {
   </table>
 
   <div class="ftr">
-    <div>MAE Assurances — Direction de la Conformité & Contrôle Permanent LCB-FT (Loi n°2015-26 & Règlement CGA 2019-02)</div>
+    <div>MAE Assurances — Direction de la Conformité & Contrôle Permanent LCB-FT (Loi organique n°2015-26 modifiée par n°2019-09 ; Règlement CGA n°02/2019 modifié le 27 juin 2025)</div>
     <div>Export Automatisé Simulateur AML</div>
   </div>
 
@@ -1502,7 +1502,7 @@ const SettingsPanel = () => {
             </div>
             <div className="setting-content">
               <div className="seuil-single">
-                <div className="seuil-label">Seuil (DT) - Article 13 Loi 2015-26</div>
+                <div className="seuil-label">Repère espèces (DT) - Vigilance renforcée (Règlement CGA n°02/2019, art. 7)</div>
                 <input
                   type="number"
                   value={seuils.ind10.seuil}
