@@ -1334,7 +1334,7 @@ Au vu des informations disponibles sur le client, le produit et l'opération, au
             `Cohérence socio-professionnelle : Sociétaire ${titre} ${nom}, exerçant la profession de ${prof}, générant une surface financière en parfaite adéquation avec la prime.`,
             `Proportionnalité de la prime : ${montantFmt} pour une valeur déclarée de ${valBienFmt} (ratio de ~${ratio.toFixed(1)}%, conforme aux barèmes du secteur).`,
             `Stabilité contractuelle : Relation d'affaires pérenne (Police n°${police} active depuis le ${effPol}).`,
-            `Absence d'anomalie LCB-FT/FPADM : Pas de fractionnement, absence de profil PEP/PPE, sociétaire sans antécédent défavorable.`
+            `Critères examinés : pas de fractionnement identifié; les contrôles PEP/PPE et sanctions/gel ne sont mentionnés que lorsqu'ils sont documentés.`
         ];
         // Raison de clôture brève et naturelle (analyse humaine variée)
         const variantCtx = { police, nom, variantSeed: Number(options.variantSeed || 0) };
@@ -1464,7 +1464,7 @@ ${declencheursLines}
 - Cohérence globale : Les ${triggeredAlerts.length} indicateurs s'expliquent conjointement par la nature du produit ${productInfo.nomProduit}${!isHabProduct && valBienDinars > 0 ? ` (valeur déclarée : ${valBienFmt})` : ""} et le profil socio-économique vérifié du sociétaire.
 
 4. CONCLUSION DE CONFORMITÉ (LEVÉE DE DOUTE) :
-Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénarios déclenchés. Aucune anomalie LCB-FT/FPADM caractérisée. Statut recommandé dans RegTools : Clôturé.`;
+Levée de doute au regard des indicateurs examinés (${triggeredAlerts.length} scénario(s) déclenché(s)). Les éventuels contrôles de listes/gel liés au FPADM ne sont réputés réalisés que s'ils sont documentés. Statut recommandé dans RegTools : Clôturé.`;
 
             points = [
                 ...triggeredAlerts.map((a, idx) =>
@@ -1487,14 +1487,14 @@ Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénario
                     `Produit contracté identifié : ${productInfo.libelleComplet || productInfo.nomProduit}.`,
                     `Agence rattachée : ${agenceDetailsStr}.`,
                     `Cohérence des capitaux assurés : ${detailContratCap}, cohérent avec le profil (${profKycDisplay}).`,
-                    `Règlement de quittance : prime de ${montantFmt} réglée en ${modeDesc}${!depasseSeuilCash ? " (sous le seuil d'espèces de 5 000 DT)" : ""}, sans anomalie LCB-FT/FPADM.`
+                    `Règlement de quittance : prime de ${montantFmt} réglée en ${modeDesc}${!depasseSeuilCash ? " (sous le seuil d'espèces de 5 000 DT)" : ""}, sans autre anomalie parmi les critères examinés.`
                 ];
             } else if (topAlert.code === "SCEN_02" || topAlert.code === "SCEN_12") {
                 points = [
                     `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${topAlert.valeurs}${topAlert.depasseSeuil === false ? `, seuil réf. ${topAlert.seuil}` : `, seuil ${topAlert.seuil}`}).`,
                     `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agenceDetailsStr}.`,
                     `Adéquation tarifaire et KYC : prime de ${montantFmt} cohérente avec l'activité du client (${profKycDisplay})${!isHabProduct && valBienDinars > 0 ? ` et la valeur déclarée (${valBienFmt})` : ""}.`,
-                    `Contrôle LCB-FT/FPADM : aucun fractionnement ni profil PEP/PPE détecté.`
+                    `Contrôles renseignés : aucun fractionnement détecté; les vérifications PEP/PPE ou sanctions ne sont citées que si documentées.`
                 ];
             } else if (topAlert.code === "SCEN_10") {
                 points = [
@@ -1516,7 +1516,7 @@ Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénario
                 points = [
                     `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${topAlert.valeurs}${seuilText}).`,
                     `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agenceDetailsStr}.`,
-                    `Analyse KYC : sociétaire ${titre} ${nom} (${profKycDisplay}), justification économique vérifiée, absence d'indice LCB-FT/FPADM.`
+                    `Analyse KYC : sociétaire ${titre} ${nom} (${profKycDisplay}), justification économique vérifiée; aucun indice suspect n'apparaît dans les informations examinées.`
                 ];
             }
         }
