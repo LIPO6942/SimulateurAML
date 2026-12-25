@@ -356,7 +356,7 @@ Montant / Donnée constatée : ${data.valeurFmt}.
 Conformément à l'article 125 de la Loi organique n°2015-26, modifiée par la loi organique n°2019-09, une opération suspecte doit être déclarée à la CTAF. Les articles 12 et 13 du Règlement CGA n°02/2019 prévoient l'examen des opérations inhabituelles, puis la suspension temporaire de l'opération non réalisée et sa déclaration lorsqu'un soupçon est retenu.`
     : `Il n'y a pas lieu de déclarer pour ce cas.
 
-Au vu des informations disponibles sur le client, le produit et l'opération, aucun élément de soupçon n'a été identifié à ce stade; le criblage des listes et mesures de gel liés au FPADM n'est réputé réalisé que s'il est documenté dans le dossier. L'opération sur le contrat ${data.libelleProduit || data.produit} présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
+Au vu des informations disponibles sur le client, le produit et l'opération, aucun élément de soupçon n'a été identifié à ce stade; le criblage des listes et mesures de gel liés au FPADM (financement de la prolifération des armes de destruction massive) n'est réputé réalisé que s'il est documenté dans le dossier. L'opération sur le contrat ${data.libelleProduit || data.produit} présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
 
   return {
     raisonCloture,
@@ -1421,7 +1421,7 @@ export function buildStrongSuspicionCTAFText(profile = {}, alertes = [], assessm
 
   const scenList = alertes.length > 0
     ? alertes.map(a => `- ${a.code || `S${a.id}`} : ${a.label}${a.valeurs ? ` (${a.valeurs})` : ""}`).join("\n")
-    : "- Indice LCB-FT/FPADM à documenter";
+    : "- Indice LCB-FT ou FPADM (financement de la prolifération des armes de destruction massive) à documenter";
 
   const motifsList = (assessment.motifs || []).length > 0
     ? assessment.motifs.map(m => `- ${m}`).join("\n")
