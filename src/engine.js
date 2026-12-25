@@ -315,7 +315,7 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
     : ([2, 12].includes(scenario.id) && data.capitalContratFmt ? `; capital assuré : ${data.capitalContratFmt}` : "");
   const closureContext = { police, nom, valeurFmt: metricValue, primeFmt, variantSeed: data.variantSeed };
   const raisonCloture = pickHumanVariant([
-    `Après vérification, ${metricFact}${complementFact} pour le produit ${produitCloture}. ${thresholdSentence} La profession déclarée (${professionCloture}) et les informations du dossier sont cohérentes avec l'opération; clôture sans suite.`,
+    `Après vérification, ${metricFact}${complementFact} pour le produit ${produitCloture}.${thresholdSentence ? ` ${thresholdSentence}` : ""} La profession déclarée (${professionCloture}) et les informations du dossier sont cohérentes avec l'opération; clôture sans suite.`,
     `Pour le produit ${produitCloture}, ${metricFact}${complementFact}. L'activité déclarée (${professionCloture}) est cohérente avec les informations du client; rien à signaler.`,
     `Les données du contrat ${produitCloture} indiquent ${metricFact}${complementFact}. Au regard de la profession de ${professionCloture}, l'opération est expliquée par le dossier; clôture sans suite.`,
     `Le dossier client concerne ${produitCloture} : ${metricFact}${complementFact}. La profession déclarée (${professionCloture}) est compatible avec l'opération; le dossier peut être clôturé sans suite.`
