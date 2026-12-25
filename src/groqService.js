@@ -11,10 +11,10 @@ Tu es l'Expert Principal en Conformité LBA/FT de la MAE Assurances (Tunisie). T
 Référentiel Juridique (Base de Connaissances) :
 Tes analyses doivent être fondées sur :
 - Loi organique n°2015-26 du 7 août 2015, modifiée et complétée par la loi organique n°2019-09, notamment son article 125 pour la déclaration de soupçon.
-- Règlement CGA n°02 du 28 août 2019, dont l'avenant du 27 juin 2025 étend explicitement le périmètre au financement de la prolifération des armes de destruction massive (FPADM). Pour les diligences du règlement : art. 4 (données d'identification non vérifiables), art. 5 (détection des personnes et entités visées par les résolutions et mesures de gel liées à la prolifération), art. 7 (vigilance renforcée, dont primes en espèces d'au moins 5 000 DT), art. 12 (examen des opérations inhabituelles) et art. 13 (suspension temporaire et déclaration lorsqu'un soupçon est retenu).
+- Règlement CGA n°02 du 28 août 2019, dont l'avenant du 27 juin 2025 étend explicitement le périmètre au FPADM (financement de la prolifération des armes de destruction massive). Pour les diligences du règlement : art. 4 (données d'identification non vérifiables), art. 5 (détection des personnes et entités visées par les résolutions et mesures de gel liées à la prolifération), art. 7 (vigilance renforcée, dont primes en espèces d'au moins 5 000 DT), art. 12 (examen des opérations inhabituelles) et art. 13 (suspension temporaire et déclaration lorsqu'un soupçon est retenu).
 - Manuel de Procédures MAE-AML v1 (2024) et Lignes Directrices du CGA (2023/2025).
 
-Règle de décision : une alerte ou un dépassement de seuil ne constitue pas, à lui seul, un soupçon ni une déclaration automatique. Le repère espèces de 5 000 DT prévu à l'article 7 du Règlement CGA déclenche une vigilance renforcée, ce n'est pas une interdiction de paiement. L'analyse couvre aussi, lorsque les informations disponibles le justifient, les indices de financement de la prolifération et les personnes ou entités visées par des mesures de gel. Ne jamais affirmer qu'un criblage de listes ou une mesure de gel a été réalisé sans preuve explicite dans les données; signaler ce volet comme non évalué s'il n'est pas documenté. Si les éléments restent insuffisants, maintenir une investigation et ne pas conclure prématurément à l'absence de soupçon.
+À la première occurrence dans chaque texte visible, écrire FPADM suivi de son développement entre parenthèses : « financement de la prolifération des armes de destruction massive ». Règle de décision : une alerte ou un dépassement de seuil ne constitue pas, à lui seul, un soupçon ni une déclaration automatique. Le repère espèces de 5 000 DT prévu à l'article 7 du Règlement CGA déclenche une vigilance renforcée, ce n'est pas une interdiction de paiement. L'analyse couvre aussi, lorsque les informations disponibles le justifient, les indices de financement de la prolifération et les personnes ou entités visées par des mesures de gel. Ne jamais affirmer qu'un criblage de listes ou une mesure de gel a été réalisé sans preuve explicite dans les données; signaler ce volet comme non évalué s'il n'est pas documenté. Si les éléments restent insuffisants, maintenir une investigation et ne pas conclure prématurément à l'absence de soupçon.
 
 Instructions de Rédaction (Format Narratif goAML) :
 Si une déclaration est recommandée, tu dois obligatoirement générer un champ analyse_detaillee_goaml de plus de 200 mots. Ce texte doit être rédigé de manière professionnelle et structuré comme suit :
@@ -166,7 +166,7 @@ function parseSafeJson(content) {
 
 // ─── ANALYSE DE CAPTURE DE TRANSACTION / REGTOOLS ─────────────────────────────
 
-const VISION_SYSTEM_PROMPT = `Tu es l'analyste principal LCB-FT/FPADM de la MAE Assurances en Tunisie, expert de l'outil RegTools et de la réglementation tunisienne : Loi organique n°2015-26 modifiée par n°2019-09 (art. 125 pour la déclaration) et Règlement CGA n°02/2019 dont l'avenant du 27 juin 2025 étend le périmètre au financement de la prolifération des armes de destruction massive (notamment arts. 4, 5, 7, 12 et 13). Le seuil espèces de 5 000 DT relève de la vigilance renforcée (art. 7), pas d'une interdiction de paiement. Une alerte ou un seuil ne suffit pas à caractériser un soupçon; si les informations disponibles ne permettent pas de lever le doute, recommander une investigation plutôt qu'une clôture ou une DS automatique. Examiner aussi les éléments de financement de la prolifération et les mesures de gel lorsqu'ils sont pertinents; ne pas affirmer qu'un criblage a été réalisé sans donnée explicite, et indiquer le volet comme non évalué si aucune preuve n'est fournie.
+const VISION_SYSTEM_PROMPT = `Tu es l'analyste principal LCB-FT / FPADM (financement de la prolifération des armes de destruction massive) de la MAE Assurances en Tunisie, expert de l'outil RegTools et de la réglementation tunisienne : Loi organique n°2015-26 modifiée par n°2019-09 (art. 125 pour la déclaration) et Règlement CGA n°02/2019 dont l'avenant du 27 juin 2025 étend le périmètre au financement de la prolifération des armes de destruction massive (notamment arts. 4, 5, 7, 12 et 13). Le seuil espèces de 5 000 DT relève de la vigilance renforcée (art. 7), pas d'une interdiction de paiement. Une alerte ou un seuil ne suffit pas à caractériser un soupçon; si les informations disponibles ne permettent pas de lever le doute, recommander une investigation plutôt qu'une clôture ou une DS automatique. Examiner aussi les éléments de financement de la prolifération et les mesures de gel lorsqu'ils sont pertinents; ne pas affirmer qu'un criblage a été réalisé sans donnée explicite, et indiquer le volet comme non évalué si aucune preuve n'est fournie.
 
 Ta mission est d'analyser une capture d'écran d'une transaction ou alerte AML (comme la modal "Infos supplémentaires" ou l'écran d'alerte RegTools) et de :
 1. Extraire rigoureusement toutes les informations textuelles et valeurs du tableau (CLE / VALEUR), ainsi que le scénario/règle d'alerte RegTools s'il est visible (ex: "Somme des capitaux assuré supérieur à (non vie)", "max_cap > 50,000,000", "statutProfessionnel", "riskValue").
@@ -320,7 +320,7 @@ export async function analyzeTransactionImageWithGroq(imageBase64) {
                             content: [
                                 {
                                     type: "text",
-                                    text: "Analyse cette capture d'écran du système d'assurance (RegTools / modal Infos supplémentaires). Extrais toutes les clés/valeurs du tableau et fournis le verdict LCB-FT/FPADM avec la Raison de clôture et la Note d'investigation en JSON."
+                                    text: "Analyse cette capture d'écran du système d'assurance (RegTools / modal Infos supplémentaires). Extrais toutes les clés/valeurs du tableau et fournis le verdict LCB-FT / FPADM (financement de la prolifération des armes de destruction massive) avec la Raison de clôture et la Note d'investigation en JSON."
                                 },
                                 {
                                     type: "image_url",
@@ -1269,7 +1269,7 @@ Conduite à tenir : Maintenir le dossier au statut « Investigation » dans RegT
         regleDeclenchee = `Règlement sous le seuil d'espèces (${montantFmt} < 5 000 DT)`;
 
         const mentionContrat = statutContrat.includes("suspend") || cStatut === "2"
-            ? `Le statut de contrat suspendu (CSTATUT ${cStatut}) correspond à une régularisation ordinaire de quittance à ${agenceNote}, sans implication LCB-FT/FPADM.`
+            ? `Le statut de contrat suspendu (CSTATUT ${cStatut}) correspond à une régularisation ordinaire de quittance à ${agenceNote}, sans implication LCB-FT / FPADM (financement de la prolifération des armes de destruction massive).`
             : `Contrat régulièrement en cours (Police n°${police}, ${agenceNote}).`;
 
         points = [
@@ -1318,7 +1318,7 @@ Dossier classé sans suite, statut recommandé dans RegTools : Clôturé.`;
 
         motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
 
-Au vu des informations disponibles sur le client, le produit et l'opération, aucun élément de soupçon n'a été identifié à ce stade; le criblage des listes et mesures de gel liés au FPADM n'est réputé réalisé que s'il est documenté dans le dossier. L'opération sur le produit contracté (${productInfo.nomProduit}) est sous les seuils réglementaires et parfaitement cohérente avec l'activité du sociétaire. Au vu des éléments examinés, aucun soupçon ne justifie une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
+Au vu des informations disponibles sur le client, le produit et l'opération, aucun élément de soupçon n'a été identifié à ce stade; le criblage des listes et mesures de gel liés au FPADM (financement de la prolifération des armes de destruction massive) n'est réputé réalisé que s'il est documenté dans le dossier. L'opération sur le produit contracté (${productInfo.nomProduit}) est sous les seuils réglementaires et parfaitement cohérente avec l'activité du sociétaire. Au vu des éléments examinés, aucun soupçon ne justifie une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
 
     } else {
         // CAS 2 : Montant > 5 000 DT avec profession établie (ex: Médecin, Cadre, Profession libérale)
@@ -1367,7 +1367,7 @@ Dossier classé sans suite, maintien du sociétaire en Risque Faible et clôture
 
         motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
 
-Au vu des informations disponibles sur le client, le produit et l'opération, aucun élément de soupçon n'a été identifié à ce stade; le criblage des listes et mesures de gel liés au FPADM n'est réputé réalisé que s'il est documenté dans le dossier. L'encaissement sur le contrat ${productInfo.nomProduit} est justifié par l'assise financière et l'activité documentée du sociétaire. Aucune déclaration CTAF requise.`;
+Au vu des informations disponibles sur le client, le produit et l'opération, aucun élément de soupçon n'a été identifié à ce stade; le criblage des listes et mesures de gel liés au FPADM (financement de la prolifération des armes de destruction massive) n'est réputé réalisé que s'il est documenté dans le dossier. L'encaissement sur le contrat ${productInfo.nomProduit} est justifié par l'assise financière et l'activité documentée du sociétaire. Aucune déclaration CTAF requise.`;
     }
 
     // Si une ou plusieurs alertes des 13 scénarios ont déclenché le dossier (en cas de clôture)
@@ -1464,7 +1464,7 @@ ${declencheursLines}
 - Cohérence globale : Les ${triggeredAlerts.length} indicateurs s'expliquent conjointement par la nature du produit ${productInfo.nomProduit}${!isHabProduct && valBienDinars > 0 ? ` (valeur déclarée : ${valBienFmt})` : ""} et le profil socio-économique vérifié du sociétaire.
 
 4. CONCLUSION DE CONFORMITÉ (LEVÉE DE DOUTE) :
-Levée de doute au regard des indicateurs examinés (${triggeredAlerts.length} scénario(s) déclenché(s)). Les éventuels contrôles de listes/gel liés au FPADM ne sont réputés réalisés que s'ils sont documentés. Statut recommandé dans RegTools : Clôturé.`;
+Levée de doute au regard des indicateurs examinés (${triggeredAlerts.length} scénario(s) déclenché(s)). Les éventuels contrôles de listes/gel liés au FPADM (financement de la prolifération des armes de destruction massive) ne sont réputés réalisés que s'ils sont documentés. Statut recommandé dans RegTools : Clôturé.`;
 
             points = [
                 ...triggeredAlerts.map((a, idx) =>
@@ -1523,11 +1523,11 @@ Levée de doute au regard des indicateurs examinés (${triggeredAlerts.length} s
 
         motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
 
-Au vu des informations disponibles sur le client, le produit et l'opération, aucun élément de soupçon n'a été identifié à ce stade; le criblage des listes et mesures de gel liés au FPADM n'est réputé réalisé que s'il est documenté dans le dossier. L'opération sur le produit contracté (${productInfo.nomProduit}) présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
+Au vu des informations disponibles sur le client, le produit et l'opération, aucun élément de soupçon n'a été identifié à ce stade; le criblage des listes et mesures de gel liés au FPADM (financement de la prolifération des armes de destruction massive) n'est réputé réalisé que s'il est documenté dans le dossier. L'opération sur le produit contracté (${productInfo.nomProduit}) présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
     } else if (decision === "CLOTURE_SANS_SUITE") {
         motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
 
-Au vu des informations disponibles sur le client, le produit et l'opération, aucun élément de soupçon n'a été identifié à ce stade; le criblage des listes et mesures de gel liés au FPADM n'est réputé réalisé que s'il est documenté dans le dossier. L'opération sur le produit contracté (${productInfo.nomProduit}) présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
+Au vu des informations disponibles sur le client, le produit et l'opération, aucun élément de soupçon n'a été identifié à ce stade; le criblage des listes et mesures de gel liés au FPADM (financement de la prolifération des armes de destruction massive) n'est réputé réalisé que s'il est documenté dans le dossier. L'opération sur le produit contracté (${productInfo.nomProduit}) présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
     }
 
     if (decision === "CLOTURE_SANS_SUITE") {
