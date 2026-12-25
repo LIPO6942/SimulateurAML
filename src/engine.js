@@ -342,7 +342,7 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
   const doitDeclarer = client.decision === "DECLARATION_SOUPCON" || client.doitDeclarer === true;
 
   const motifSoupcon = doitDeclarer
-    ? `DÉCLARATION DE SOUPÇON (Réf. : CTAF — Loi organique n°2015-26 modifiée par n°2019-09, art. 125 ; Règlement CGA n°02/2019 modifié le 27 juin 2025, arts. 12-13)
+    ? `DÉCLARATION DE SOUPÇON (Réf. : CTAF — Loi organique n°2015-26 modifiée par n°2019-09, art. 125 ; Règlement CGA n°02/2019, avec l'extension du périmètre au financement de la prolifération des armes par l'avenant du 27 juin 2025, arts. 12-13)
 
 1. EXPOSÉ FACTUEL :
 Le sociétaire ${nom}, exerçant la profession de ${profession} (profil de risque: ${risque}), a initié une opération sur le contrat ${data.libelleProduit || data.produit} n°${police} (${agence}) déclenchant le scénario réglementaire "${scenario.description}".
@@ -356,7 +356,7 @@ Montant / Donnée constatée : ${data.valeurFmt}.
 Conformément à l'article 125 de la Loi organique n°2015-26, modifiée par la loi organique n°2019-09, une opération suspecte doit être déclarée à la CTAF. Les articles 12 et 13 du Règlement CGA n°02/2019 prévoient l'examen des opérations inhabituelles, puis la suspension temporaire de l'opération non réalisée et sa déclaration lorsqu'un soupçon est retenu.`
     : `Il n'y a pas lieu de déclarer pour ce cas.
 
-Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le contrat ${data.libelleProduit || data.produit} présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
+Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux, de financement du terrorisme ou de financement de la prolifération des armes de destruction massive (FPADM). L'opération sur le contrat ${data.libelleProduit || data.produit} présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
 
   return {
     raisonCloture,
@@ -1421,7 +1421,7 @@ export function buildStrongSuspicionCTAFText(profile = {}, alertes = [], assessm
 
   const scenList = alertes.length > 0
     ? alertes.map(a => `- ${a.code || `S${a.id}`} : ${a.label}${a.valeurs ? ` (${a.valeurs})` : ""}`).join("\n")
-    : "- Anomalie LCB-FT caractérisée";
+    : "- Indice LCB-FT/FPADM à documenter";
 
   const motifsList = (assessment.motifs || []).length > 0
     ? assessment.motifs.map(m => `- ${m}`).join("\n")
@@ -1441,5 +1441,5 @@ ${scenList}
 ${motifsList}
 
 4. QUALIFICATION JURIDIQUE & RECOMMANDATION :
-La convergence de ces éléments appelle une décision documentée au regard de l'article 125 de la Loi organique n°2015-26, modifiée par la loi organique n°2019-09, et des articles 12-13 du Règlement CGA n°02/2019. Si le soupçon est retenu, une Déclaration de Soupçon doit être transmise à la CTAF selon la procédure applicable.`;
+La convergence de ces éléments appelle une décision documentée au regard de l'article 125 de la Loi organique n°2015-26, modifiée par la loi organique n°2019-09, et des articles 12-13 du Règlement CGA n°02/2019, dont le périmètre inclut depuis l'avenant du 27 juin 2025 le financement de la prolifération des armes de destruction massive. Si le soupçon est retenu, une Déclaration de Soupçon doit être transmise à la CTAF selon la procédure applicable.`;
 }
