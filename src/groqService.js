@@ -10,9 +10,11 @@ Tu es l'Expert Principal en Conformité LBA/FT de la MAE Assurances (Tunisie). T
 
 Référentiel Juridique (Base de Connaissances) :
 Tes analyses doivent être fondées sur :
-- Loi n°2015-26 (modifiée par la loi 2019-09) relative à la LBA/FT en Tunisie.
-- Règlement du CGA n°2019-02 (Vigilance dans le secteur des assurances).
+- Loi organique n°2015-26 du 7 août 2015, modifiée et complétée par la loi organique n°2019-09, notamment son article 125 pour la déclaration de soupçon.
+- Règlement CGA n°02 du 28 août 2019, modifié par l'avenant du 27 juin 2025 : article 4 (données d'identification non vérifiables), article 7 (vigilance renforcée, dont primes en espèces d'au moins 5 000 DT), article 12 (examen des opérations inhabituelles) et article 13 (suspension temporaire et déclaration lorsqu'un soupçon est retenu).
 - Manuel de Procédures MAE-AML v1 (2024) et Lignes Directrices du CGA (2023/2025).
+
+Règle de décision : une alerte ou un dépassement de seuil ne constitue pas, à lui seul, un soupçon ni une déclaration automatique. Le repère espèces de 5 000 DT prévu à l'article 7 du Règlement CGA déclenche une vigilance renforcée, ce n'est pas une interdiction de paiement. Si les éléments restent insuffisants, maintenir une investigation et ne pas conclure prématurément à l'absence de soupçon.
 
 Instructions de Rédaction (Format Narratif goAML) :
 Si une déclaration est recommandée, tu dois obligatoirement générer un champ analyse_detaillee_goaml de plus de 200 mots. Ce texte doit être rédigé de manière professionnelle et structuré comme suit :
@@ -164,7 +166,7 @@ function parseSafeJson(content) {
 
 // ─── ANALYSE DE CAPTURE DE TRANSACTION / REGTOOLS ─────────────────────────────
 
-const VISION_SYSTEM_PROMPT = `Tu es l'analyste principal LCB-FT / AML de la MAE Assurances en Tunisie, expert de l'outil RegTools et de la réglementation tunisienne (Loi n°2015-26 modifiée, Règlements CGA, Seuil espèces 5 000 DT).
+const VISION_SYSTEM_PROMPT = `Tu es l'analyste principal LCB-FT / AML de la MAE Assurances en Tunisie, expert de l'outil RegTools et de la réglementation tunisienne : Loi organique n°2015-26 modifiée par n°2019-09 (art. 125 pour la déclaration) et Règlement CGA n°02/2019 modifié le 27 juin 2025 (notamment arts. 4, 7, 12 et 13). Le seuil espèces de 5 000 DT relève de la vigilance renforcée (art. 7), pas d'une interdiction de paiement.
 
 Ta mission est d'analyser une capture d'écran d'une transaction ou alerte AML (comme la modal "Infos supplémentaires" ou l'écran d'alerte RegTools) et de :
 1. Extraire rigoureusement toutes les informations textuelles et valeurs du tableau (CLE / VALEUR), ainsi que le scénario/règle d'alerte RegTools s'il est visible (ex: "Somme des capitaux assuré supérieur à (non vie)", "max_cap > 50,000,000", "statutProfessionnel", "riskValue").
@@ -381,7 +383,7 @@ export async function evaluateTransactionDataWithGroq(data, options = {}) {
     const prompt = `Voici les données extraites d'une transaction d'assurance (quittance / alerte RegTools) :
 ${JSON.stringify(data, null, 2)}${agencyHint}${scenOpt}${grpOpt}${montantOpt}
 
-En te basant sur la réglementation tunisienne (Loi 2015-26, Règlements CGA, seuils des 13 scénarios dont Scénario 01 capitaux Non-Vie et Scénario 10 espèces > 5 000 DT) :
+En te basant sur la Loi organique n°2015-26 modifiée par n°2019-09 (art. 125) et le Règlement CGA n°02/2019 modifié le 27 juin 2025 (notamment arts. 7 et 12-13), ainsi que sur les seuils de surveillance configurés dans l'application :
 1. Détermine le scénario exact déclenché (ne te focalise pas sur une petite prime si l'alerte porte sur les capitaux assurés MAX_CAP) et si l'alerte peut être clôturée sans suite.
 2. Pour "raison_cloture_regtools" : si clôture sans déclaration de soupçon, rédige UNE SEULE phrase très brève, naturelle et directe comme un analyste humain (avec des virgules ou points-virgules, sans tiret long), portant sur le vrai déclencheur, et si le scénario porte sur les capitaux assurés dépassant un seuil (SCEN_01, SCEN_05, SCEN_08, SCEN_11), inclus impérativement aussi la prime payée (pas de texte robotique).
 3. Rédige la "Note d'investigation" formelle complète pour RegTools en mentionnant le scénario déclencheur, le nom de l'agence et sa délégation si connus.
@@ -959,7 +961,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     const alertResults = checkAlert(amlProfile);
     let triggeredAlerts = [...(alertResults.alertes || [])];
 
-    // Dépassement du seuil de cash légal de 5 000 DT (Loi 2015-26 & Règlement CGA)
+    // Déclencheur interne de surveillance espèces ; l'article 7 du Règlement CGA prévoit une vigilance renforcée à partir de 5 000 DT.
     const depasseSeuilCash = isEspeces && montantDinars > 5000;
 
     // Construit une alerte structurée pour un scénario RegTools spécifique (forcé par l'utilisateur ou inféré)
@@ -1109,7 +1111,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
             if (scen10A.isFractionnement1An) {
                 causes.push(`cumul de paiements en espèces de ${formatAmountTN(scen10A.cumulEspeces1An || cumulEspeces1AnDinars)} DT sur 1 an (> 10 000 DT par primes <= 5 000 DT)`);
             } else {
-                causes.push(`paiement en espèces de ${montantFmt} dépassant le seuil légal de 5 000 DT`);
+                causes.push(`paiement en espèces de ${montantFmt} dépassant le repère de vigilance renforcée de 5 000 DT (Règlement CGA n°02/2019, art. 7)`);
             }
         }
         const primeAlert = triggeredAlerts.find(a => a.code === "SCEN_02" || a.code === "SCEN_12");
@@ -1205,7 +1207,7 @@ ${triggeredAlerts.length > 0 ? triggeredAlerts.map(a => `- ${formatAlertRule(a)}
 ${suspicionAssessment.motifs.map(m => `- ${m}`).join("\n")}
 
 4. DÉCISION DE CONFORMITÉ (ESCALADE DS) :
-Alerte système interne du simulateur 3 niveaux (distincte des alertes générées nativement par RegTools). Blocage de clôture dans RegTools (statut Investigation). La convergence de ces critères justifie la soumission d'une Déclaration de Soupçon (DS) à la CTAF via goAML (Article 20 de la Loi n°2015-26).`;
+Alerte système interne du simulateur 3 niveaux (distincte des alertes générées nativement par RegTools). Blocage de clôture dans RegTools (statut Investigation). La convergence de ces éléments est examinée au regard de l'article 125 de la Loi organique n°2015-26 modifiée par n°2019-09 et des articles 12-13 du Règlement CGA n°02/2019. Si le soupçon est retenu, une Déclaration de Soupçon doit être transmise à la CTAF via goAML.`;
         motifSoupcon = buildStrongSuspicionCTAFText(amlProfile, triggeredAlerts, suspicionAssessment);
 
     } else if (suspicionAssessment.niveau === 2 || (isEtudiantOuSansProf && (montantDinars > 1000 || depasseSeuilCash))) {
@@ -1256,10 +1258,10 @@ Alerte système interne du simulateur 3 niveaux (distincte des alertes généré
 Critère(s) ayant motivé l'investigation :
 ${motifsNiv2.map(m => `- ${m}`).join("\n")}
 
-Conduite à tenir : Maintenir le dossier au statut « Investigation » dans RegTools dans l'attente des justificatifs demandés à ${agenceNote}. Une DS (Article 20 Loi n°2015-26) ne sera déclenchée qu'en cas d'absence de justification probante ou d'éléments aggravants.`;
+Conduite à tenir : Maintenir le dossier au statut « Investigation » dans RegTools dans l'attente des justificatifs demandés à ${agenceNote}. Toute décision de DS relève de l'article 125 de la Loi organique n°2015-26 modifiée par n°2019-09 et des articles 12-13 du Règlement CGA n°02/2019 ; elle dépend des éléments de soupçon établis après examen.`;
 
     } else if (isTaxiOrTransport || (!depasseSeuilCash && montantDinars <= 5000)) {
-        // CAS 1 : Montant sous le seuil légal de 5 000 DT (ex: Taxi Badri Issam 70.416 DT)
+        // CAS 1 : Montant sous le repère de vigilance renforcée en espèces de 5 000 DT (ex: Taxi Badri Issam 70.416 DT)
         decision = "CLOTURE_SANS_SUITE";
         statutRegTools = "Clôturé";
         niveauRisque = "FAIBLE";
@@ -1273,7 +1275,7 @@ Conduite à tenir : Maintenir le dossier au statut « Investigation » dans RegT
         points = [
             `Produit contracté identifié : ${productInfo.nomProduit} (${productInfo.nomBranche}).`,
             `Agence rattachée : ${agenceDetailsStr}.`,
-            `Règlement de ${montantFmt}${montantMillimesStr} strictement INFÉRIEUR au seuil légal d'espèces de 5 000 DT (Loi n°2015-26 & Lignes directrices CGA).`,
+            `Règlement de ${montantFmt}${montantMillimesStr} inférieur au repère de vigilance renforcée en espèces de 5 000 DT prévu par l'article 7 du Règlement CGA n°02/2019.`,
             `Cohérence socio-économique : Sociétaire ${titre} ${nom}, exerçant l'activité de ${prof} (C_PROF ${rawFields.C_PROF || '55'}), dont le modèle économique génère couramment des règlements au comptant.`,
             `Proportionnalité de la prime : montant modique de ${montantFmt} pour une valeur déclarée de ${valBienFmt}.`,
             mentionContrat,
@@ -1292,7 +1294,7 @@ Conduite à tenir : Maintenir le dossier au statut « Investigation » dans RegT
                 senInfo && senInfo.ageYears >= 2
                     ? `Clôture pour renouvellement sur contrat ouvert depuis ${senInfo.year} (${montantFmt}, sous seuil espèces), profil (${profNaturelle}); rien à signaler.`
                     : null,
-                `Prime de ${montantFmt} sous le seuil légal sur ${produitCourt}, cohérente avec le profil (${profNaturelle}); rien à déclarer.`,
+                `Prime de ${montantFmt} sous le repère de vigilance renforcée en espèces sur ${produitCourt}, cohérente avec les autres éléments du dossier (${profNaturelle}); rien à déclarer.`,
                 `Clôture sans suite : règlement modique (${montantFmt}) en phase avec la situation du client (${profNaturelle}); RAS.`
             ], variantCtx, "NO_SCEN_OK");
 
@@ -1306,7 +1308,7 @@ Examen du contrôle RegTools sur la quittance n°${quittance} relative au contra
 
 3. CONTRÔLE DU PRODUIT & RESPECT DES SEUILS :
 - Produit contracté : ${productInfo.nomProduit} (${productInfo.nomBranche}).
-- Respect du seuil espèces : La prime réglée s'élève à ${montantFmt}, très largement en dessous du seuil d'interdiction légal de 5 000 TND (Loi n°2015-26 et règlement CGA n°2019-02).
+- Vigilance espèces : la prime réglée (${montantFmt}) est inférieure au repère de 5 000 DT prévu pour la vigilance renforcée par l'article 7 du Règlement CGA n°02/2019. Ce repère n'est pas une interdiction de paiement ni, à lui seul, un motif de déclaration.
 - Statut du contrat : ${statutContrat ? 'Statut ' + statutContrat.toUpperCase() : 'En vigueur'}${cStatut ? ' (Code ' + cStatut + ')' : ''}. Le règlement correspond à une régularisation ordinaire de quittance en agence.
 - Absence d'anomalie : Aucun fractionnement, sociétaire non répertorié sur les listes de sanctions, absence d'opération atypique.
 
@@ -1316,7 +1318,7 @@ Dossier classé sans suite, statut recommandé dans RegTools : Clôturé.`;
 
         motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
 
-Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté (${productInfo.nomProduit}) est sous les seuils réglementaires et parfaitement cohérente avec l'activité du sociétaire. Aucune déclaration CTAF requise (Article 20 de la Loi n°2015-26).`;
+Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté (${productInfo.nomProduit}) est sous les seuils réglementaires et parfaitement cohérente avec l'activité du sociétaire. Au vu des éléments examinés, aucun soupçon ne justifie une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
 
     } else {
         // CAS 2 : Montant > 5 000 DT avec profession établie (ex: Médecin, Cadre, Profession libérale)
@@ -1496,7 +1498,7 @@ Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénario
                 ];
             } else if (topAlert.code === "SCEN_10") {
                 points = [
-                    `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${montantFmt} en ${modeDesc}, seuil légal 5 000 DT).`,
+                    `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${montantFmt} en ${modeDesc}, repère de vigilance renforcée espèces de 5 000 DT, Règlement CGA n°02/2019, art. 7).`,
                     `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agenceDetailsStr}.`,
                     `Cohérence socio-professionnelle : sociétaire ${titre} ${nom} (${profKycDisplay}) disposant d'une activité cohérente avec l'encaissement.`,
                     `Proportionnalité et absence d'anomalie : ${!isHabProduct && valBienDinars > 0 ? `valeur déclarée de ${valBienFmt}, ` : ""}aucun fractionnement suspect ni profil PEP/PPE.`
@@ -1521,11 +1523,11 @@ Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénario
 
         motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
 
-Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté (${productInfo.nomProduit}) présente une justification économique avérée et ne relève d'aucune obligation de déclaration de soupçon au titre de l'article 20 de la Loi n°2015-26.`;
+Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté (${productInfo.nomProduit}) présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
     } else if (decision === "CLOTURE_SANS_SUITE") {
         motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
 
-Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté (${productInfo.nomProduit}) présente une justification économique avérée et ne relève d'aucune obligation de déclaration de soupçon au titre de l'article 20 de la Loi n°2015-26.`;
+Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté (${productInfo.nomProduit}) présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
     }
 
     if (decision === "CLOTURE_SANS_SUITE") {
