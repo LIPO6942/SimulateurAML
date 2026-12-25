@@ -1565,6 +1565,22 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
             ? primaryAlert.seuil
             : (!primaryAlert && isEspeces ? "5 000 DT" : "");
         const thresholdSentence = threshold ? `Seuil de référence applicable : ${threshold}.` : "";
+
+        const isHabitationForClosure = branchDetected.isHabitation || productInfo.codeBranche === "B" || String(rawFields.IMMAT || "").toUpperCase().trim() === "MAISON";
+        const closureContextFacts = [];
+        if (mode && mode !== "Non précisé") closureContextFacts.push(`mode de règlement : ${mode}`);
+        if (!hasCapitalAlert && capitalAssureDinars > 0) closureContextFacts.push(`capital assuré : ${formatAmountTN(capitalAssureDinars)} DT`);
+        if (!isHabitationForClosure && valBienDinars > 0) closureContextFacts.push(`valeur déclarée du bien : ${valBienFmt}`);
+        const seniorityForClosure = extractSeniorityInfo(effPol);
+        if (seniorityForClosure && seniorityForClosure.ageYears >= 1) {
+            closureContextFacts.push(`contrat en vigueur depuis ${seniorityForClosure.year}`);
+        }
+        if (statutContrat && !/^(en vigueur|actif)$/i.test(statutContrat)) {
+            closureContextFacts.push(`statut du contrat : ${statutContrat}`);
+        }
+        const contextFactsText = closureContextFacts.slice(0, 2).join("; ");
+        const contextSuffix = contextFactsText ? `; ${contextFactsText}` : "";
+
         const closureContext = {
             police,
             nom,
@@ -1573,10 +1589,10 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
             variantSeed: Number(options.variantSeed || 0)
         };
         raisonCloture = pickHumanVariant([
-            `Après vérification, ${factsText} pour le produit ${produitCloture}.${thresholdSentence ? ` ${thresholdSentence}` : ""} La profession déclarée (${professionCloture}) et les informations du dossier sont cohérentes avec l'opération; clôture sans suite.`,
-            `Sur le produit ${produitCloture}, les éléments vérifiés sont ${factsText}. L'activité déclarée (${professionCloture}) correspond aux informations du client; rien à signaler.`,
-            `Les informations du contrat ${produitCloture} indiquent ${factsText}. Après examen de la profession déclarée (${professionCloture}), aucun autre élément suspect n'a été relevé; clôture sans suite.`,
-            `Pour le contrat ${produitCloture}, ${factsText}. Le profil professionnel (${professionCloture}) est compatible avec les informations du dossier; le dossier peut être clôturé sans suite.`
+            `Après contrôle, ${factsText} sur le produit ${produitCloture}${contextSuffix}.${thresholdSentence ? ` ${thresholdSentence}` : ""} Le montant, le contrat et l'activité déclarée (${professionCloture}) sont examinés ensemble; les informations concordent et le dossier peut être clôturé sans suite.`,
+            `Le dossier associe ${factsText} au produit ${produitCloture}${contextSuffix}. Rapprochés de la profession déclarée (${professionCloture}), ces éléments sont cohérents avec les informations du client; clôture sans suite.`,
+            `L'analyse croise ${factsText} avec le produit ${produitCloture}${contextSuffix} et l'activité déclarée (${professionCloture}). Pris ensemble, ces éléments ne montrent pas d'incohérence; rien à signaler.`,
+            `Pour le contrat ${produitCloture}, ${factsText}${contextSuffix}. La décision tient compte du montant, des données contractuelles et du profil professionnel (${professionCloture}); clôture sans suite.`
         ], closureContext, "CAPTURE_CLOTURE_SIMPLE");
     }
 
