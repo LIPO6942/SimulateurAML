@@ -430,7 +430,7 @@ export default function TransactionCaptureAnalyzer() {
           }));
         }
       } else {
-        setLoadingStep("Évaluation experte LCB-FT/FPADM en cours...");
+        setLoadingStep("Évaluation experte LCB-FT / FPADM (financement de la prolifération des armes de destruction massive) en cours...");
         const aiResult = await evaluateTransactionDataWithGroq(extractedFields, {
           scenarioOverride,
           secondaryScenarioOverride,
@@ -1268,7 +1268,7 @@ export default function TransactionCaptureAnalyzer() {
               const enInvestigation = isInvestigation;
               const defaultNonDeclarer = enInvestigation
                 ? `Aucune Déclaration de Soupçon (DS) à ce stade — Investigation complémentaire requise.\n\nLes éléments actuels nécessitent une vérification documentaire auprès de l'agence (${analyse.agence_libelle || agencyInfo.displayWithCode}) avant de statuer entre clôture ou escalade CTAF, au regard de l'article 125 de la Loi organique n°2015-26 et des articles 12-13 du Règlement CGA n°02/2019.`
-                : `Il n'y a pas lieu de déclarer pour ce cas.\n\nAu vu des informations disponibles sur le client, le produit et l'opération, aucun élément de soupçon n'a été identifié à ce stade; le criblage des listes et mesures de gel liés au FPADM n'est réputé réalisé que s'il est documenté dans le dossier. L'opération sur le produit contracté${analyse.produit_contracte ? ' (' + analyse.produit_contracte + ')' : ''} ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
+                : `Il n'y a pas lieu de déclarer pour ce cas.\n\nAu vu des informations disponibles sur le client, le produit et l'opération, aucun élément de soupçon n'a été identifié à ce stade; le criblage des listes et mesures de gel liés au FPADM (financement de la prolifération des armes de destruction massive) n'est réputé réalisé que s'il est documenté dans le dossier. L'opération sur le produit contracté${analyse.produit_contracte ? ' (' + analyse.produit_contracte + ')' : ''} ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
               const texteAAfficher = (!doitDeclarer && (!analyse.motif_soupcon_goaml || analyse.motif_soupcon_goaml.startsWith("DÉCLARATION DE SOUPÇON")))
                 ? defaultNonDeclarer
                 : (analyse.motif_soupcon_goaml || defaultNonDeclarer);
