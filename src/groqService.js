@@ -892,7 +892,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
 
     const rawPrimesVerseesVie = getFieldCI(rawFields, "Montant total des primes versees", "montant total des primes versees", "primesVieTotales", "primesVieCumulees", "PRIMES_VIE_CUMULEES");
     const primesVieTotalesVal = parseMontantTnd(rawPrimesVerseesVie, 0, { isVie: isVieTx });
-    const capitalVieRawVal = parseMontantTnd(getFieldCI(rawFields, "capital"), 0, { isVie: isVieTx });
+    const capitalVieRawVal = parseMontantTnd(getFieldCI(rawFields, "Capital_fin_contrat", "capital_fin_contrat", "capital"), 0, { isVie: isVieTx });
     const capitalPreviousRawVal = parseMontantTnd(getFieldCI(rawFields, "Capital_previous", "capital_previous"), 0, { isVie: isVieTx });
 
     // Évaluation via le moteur officiel des 13 scénarios
@@ -976,13 +976,15 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         let valeur = montantDinars;
         let valeurFmt = montantFmt;
         if (scenCode === "SCEN_01" || scenCode === "SCEN_08" || scenCode === "SCEN_11") {
-            valeur = effectiveCapNonVie || valBienDinars;
+            valeur = effectiveCapNonVie || (scenCode === "SCEN_11" ? capitalVieRawVal : 0) || valBienDinars;
             valeurFmt = `${formatAmountTN(valeur)} DT`;
             if (scenCode === "SCEN_01" && !forcedGroupeKey && groupeOverride === "auto" && valeur > 70000 && rule.seuilDT && valeur <= rule.seuilDT) {
                 rule = scen.sousRegles.find(r => r.groupe === "groupe1" && !r.risqueEleve) || rule;
             }
         } else if (scenCode === "SCEN_02" || scenCode === "SCEN_12") {
-            valeur = (montantRegToolsDinars > 0 && scenCode === "SCEN_02") ? montantRegToolsDinars : montantDinars;
+            valeur = (montantRegToolsDinars > 0 && scenCode === "SCEN_02")
+                ? montantRegToolsDinars
+                : (scenCode === "SCEN_12" && primesVieTotalesVal > 0 ? primesVieTotalesVal : montantDinars);
             valeurFmt = `${formatAmountTN(valeur)} DT`;
         } else if (scenCode === "SCEN_10") {
             const isFrac = isEspeces && montantDinars <= 5000 && (cumulEspeces1AnDinars > 10000 || montantRegToolsDinars > 10000 || scenarioOverride === "SCEN_10" || secondaryScenarioOverride === "SCEN_10");
@@ -994,13 +996,13 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
             }
             valeurFmt = `${formatAmountTN(valeur)} DT`;
         } else if (scenCode === "SCEN_03" || scenCode === "SCEN_06") {
-            valeur = parseMontantTnd(rawFields.VAL_RACHAT || rawFields.RACHAT, 0) || effectiveCapNonVie || montantDinars;
+            valeur = parseMontantTnd(rawFields.VAL_RACHAT || rawFields.RACHAT, 0, { isVie: isVieTx }) || effectiveCapNonVie || montantDinars;
             valeurFmt = `${formatAmountTN(valeur)} DT`;
         } else if (scenCode === "SCEN_05") {
-            valeur = effectiveCapNonVie || valBienDinars || montantDinars;
+            valeur = effectiveCapNonVie || capitalVieRawVal || valBienDinars || montantDinars;
             valeurFmt = `${formatAmountTN(valeur)} DT`;
         } else if (scenCode === "SCEN_13") {
-            valeur = parseMontantTnd(rawFields.MONTANT_AVANCE || rawFields.AVANCE, 0) || effectiveCapNonVie || montantDinars;
+            valeur = parseMontantTnd(rawFields.MONTANT_AVANCE || rawFields.AVANCE, 0, { isVie: isVieTx }) || effectiveCapNonVie || montantDinars;
             valeurFmt = `${formatAmountTN(valeur)} DT`;
         } else if (scenCode === "SCEN_04") {
             valeurFmt = amlProfile.pays || "Pays GAFI";
@@ -1514,8 +1516,8 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
             profession_categorie_libelle: profInfo.categorieLabel || null,
             profession_sous_categorie_code: profInfo.sousCategorieCode || null,
             profession_mapped_edi: profInfo.foundMapped === true,
-            capital_contrat_dt: capitalAssureDinars,
-            capital_regtools_dt: effectiveCapNonVie,
+            capital_contrat_dt: capitalAssureDinars || (isVieTx ? capitalVieRawVal : 0),
+            capital_regtools_dt: effectiveCapNonVie || (isVieTx ? capitalVieRawVal : 0),
             est_cumul_multicontrats: estCumulMultiContrats
         }
     };
