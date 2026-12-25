@@ -342,7 +342,7 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
   const doitDeclarer = client.decision === "DECLARATION_SOUPCON" || client.doitDeclarer === true;
 
   const motifSoupcon = doitDeclarer
-    ? `DÉCLARATION DE SOUPÇON (Réf: CTAF - Loi n°2015-26 & Règlement CGA n°2019-02)
+    ? `DÉCLARATION DE SOUPÇON (Réf. : CTAF — Loi organique n°2015-26 modifiée par n°2019-09, art. 125 ; Règlement CGA n°02/2019 modifié le 27 juin 2025, arts. 12-13)
 
 1. EXPOSÉ FACTUEL :
 Le sociétaire ${nom}, exerçant la profession de ${profession} (profil de risque: ${risque}), a initié une opération sur le contrat ${data.libelleProduit || data.produit} n°${police} (${agence}) déclenchant le scénario réglementaire "${scenario.description}".
@@ -353,10 +353,10 @@ Montant / Donnée constatée : ${data.valeurFmt}.
 - Anomalie de comportement au regard des typologies de blanchiment d'argent dans le secteur des assurances (contournement des seuils, absence de justification probante de l'origine économique des fonds, risque de prête-nom).
 
 3. QUALIFICATION JURIDIQUE & RECOMMANDATION :
-En application de l'article 20 de la Loi organique n°2015-26 modifiée par la loi 2019-09, transmission immédiate d'une Déclaration de Soupçon (DS) à la Commission Tunisienne des Analyses Financières (CTAF) pour examen approfondi des flux financiers.`
+Conformément à l'article 125 de la Loi organique n°2015-26, modifiée par la loi organique n°2019-09, une opération suspecte doit être déclarée à la CTAF. Les articles 12 et 13 du Règlement CGA n°02/2019 prévoient l'examen des opérations inhabituelles, puis la suspension temporaire de l'opération non réalisée et sa déclaration lorsqu'un soupçon est retenu.`
     : `Il n'y a pas lieu de déclarer pour ce cas.
 
-Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le contrat ${data.libelleProduit || data.produit} présente une justification économique avérée et ne relève d'aucune obligation de déclaration de soupçon au titre de l'article 20 de la Loi n°2015-26.`;
+Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le contrat ${data.libelleProduit || data.produit} présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
 
   return {
     raisonCloture,
@@ -1137,7 +1137,7 @@ export function checkAlert(profile = {}) {
       cumulEspeces1An: cumul1An,
       regle: isFractionnement1An
         ? "Primes espèces <= 5 000 DT avec somme encaissée sur 1 an > 10 000 DT"
-        : "Paiement en espèces > 5 000 DT OU primes <= 5 000 DT cumulant > 10 000 DT sur 1 an, Article 13 Loi 2015-26",
+        : "Indicateur interne espèces (> 5 000 DT ou cumul annuel > 10 000 DT) ; vigilance renforcée à partir de 5 000 DT selon l'art. 7 du Règlement CGA n°02/2019",
       valeurs: isFractionnement1An
         ? `${formatAmountTN(cumul1An)} DT / 1 an (prime ${formatAmountTN(especes)} DT)`
         : `${formatAmountTN(especes)} DT ${isModeEspeces ? "(Mode Espèces)" : ""}`,
@@ -1427,7 +1427,7 @@ export function buildStrongSuspicionCTAFText(profile = {}, alertes = [], assessm
     ? assessment.motifs.map(m => `- ${m}`).join("\n")
     : "- Faisceau d'indices concordants sans justification économique probante.";
 
-  return `DÉCLARATION DE SOUPÇON RECOMMANDÉE (Réf: CTAF - Article 20 Loi n°2015-26 & Règlement CGA n°2019-02)
+  return `DÉCLARATION DE SOUPÇON RECOMMANDÉE (Réf. : CTAF — art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019)
 [Origine : Alerte système interne du simulateur 3 niveaux, et non une alerte générée par RegTools]
 
 1. EXPOSÉ FACTUEL :
@@ -1441,5 +1441,5 @@ ${scenList}
 ${motifsList}
 
 4. QUALIFICATION JURIDIQUE & RECOMMANDATION :
-La convergence de ces indicateurs caractérise un soupçon sérieux de blanchiment de capitaux ou d'opération atypique au sens de l'article 20 de la Loi organique n°2015-26 (modifiée par la loi 2019-09) et du Règlement CGA n°2019-02. Transmission d'une Déclaration de Soupçon (DS) recommandée via le portail goAML de la CTAF, après blocage de clôture dans RegTools.`;
+La convergence de ces éléments appelle une décision documentée au regard de l'article 125 de la Loi organique n°2015-26, modifiée par la loi organique n°2019-09, et des articles 12-13 du Règlement CGA n°02/2019. Si le soupçon est retenu, une Déclaration de Soupçon doit être transmise à la CTAF selon la procédure applicable.`;
 }
