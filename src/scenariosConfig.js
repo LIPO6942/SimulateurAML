@@ -451,7 +451,7 @@ export const AML_SCENARIOS = [
       ], data, "SCEN_11");
     },
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Capitalisation / Épargne ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Capital en fin de contrat de ${data.valeurFmt} supérieur au seuil de ${rule.seuilDT.toLocaleString('fr-FR', { useGrouping: 'always' })} DT.\n3. ANALYSE : Solvabilité de l'adhérent et conformité de la clause bénéficiaire sur le contrat ${data.produit}.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Capitalisation / Épargne ${data.libelleProduit || data.produit} (Police n°${data.police}${data.agence ? `, ${data.agence}` : ""}).\n2. DÉCLENCHEUR : Capital en fin de contrat de ${data.valeurFmt} supérieur au seuil de ${rule.seuilDT.toLocaleString('fr-FR', { useGrouping: 'always' })} DT.\n3. ANALYSE : Solvabilité de l'adhérent et conformité de la clause bénéficiaire sur le contrat ${data.produit}.`
   },
   {
     id: 12,
@@ -483,7 +483,7 @@ export const AML_SCENARIOS = [
       `Cumul des versements (${data.valeurFmt}) cohérent avec les revenus du souscripteur (${data.profNaturelle}); rien à déclarer.`
     ], data, "SCEN_12"),
     noteInvestigationTemplate: (data, rule) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Primes versées sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Primes cumulées de ${data.valeurFmt} excédant le seuil de ${rule.seuilDT.toLocaleString('fr-FR', { useGrouping: 'always' })} DT.\n3. CONTRÔLE : Adéquation des versements avec les justificatifs de revenus pour le produit ${data.produit}.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Primes versées sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}${data.agence ? `, ${data.agence}` : ""}).\n2. DÉCLENCHEUR : Primes cumulées de ${data.valeurFmt} excédant le seuil de ${rule.seuilDT.toLocaleString('fr-FR', { useGrouping: 'always' })} DT.\n3. CONTRÔLE : Adéquation des versements avec les justificatifs de revenus pour le produit ${data.produit}.`
   },
   {
     id: 13,
@@ -518,7 +518,7 @@ export const AML_SCENARIOS = [
       `Demande d'avance (${data.valeurFmt}) justifiée sur un contrat régulier, client connu; rien à déclarer.`
     ], data, "SCEN_13"),
     noteInvestigationTemplate: (data) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Demande d'avance sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}).\n2. DÉCLENCHEUR : Avance de ${data.valeurFmt} sur contrat vie.\n3. CONTRÔLE : Respect des critères d'avance sur ${data.produit} et régularité des flux antérieurs.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Demande d'avance sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}${data.agence ? `, ${data.agence}` : ""}).\n2. DÉCLENCHEUR : Avance de ${data.valeurFmt} sur contrat vie.\n3. CONTRÔLE : Respect des critères d'avance sur ${data.produit} et régularité des flux antérieurs.`
   }
 ];
 

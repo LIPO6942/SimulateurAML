@@ -218,9 +218,42 @@ function formatNomComplet(entry) {
 }
 
 /**
- * Résout un code agence (ex: "827", 827, "0827", "827 - Gabes") vers ses informations complètes.
+ * Normalise une chaîne pour la recherche d'agence par libellé (sans accents, minuscules, espaces condensés)
  */
-export function resolveAgencyInfo(rawCode) {
+function normalizeAgencyKey(str = "") {
+  return String(str || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/['’`]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const AGENCES_NAME_INDEX = (() => {
+  const exactMap = new Map();
+  const shortMap = new Map();
+  for (const entry of RAW_AGENCES) {
+    const rawKey = normalizeAgencyKey(entry.nom);
+    const fullKey = normalizeAgencyKey(formatNomComplet(entry));
+    if (rawKey && !exactMap.has(rawKey)) exactMap.set(rawKey, entry);
+    if (fullKey && !exactMap.has(fullKey)) exactMap.set(fullKey, entry);
+
+    const stripped = rawKey.replace(/^(ag|agence|succursale|courtier)\s+/i, "").trim();
+    if (stripped) {
+      if (!shortMap.has(stripped)) shortMap.set(stripped, []);
+      shortMap.get(stripped).push(entry);
+    }
+  }
+  return { exactMap, shortMap };
+})();
+
+/**
+ * Résout un code agence (ex: "827", 827) OU un libellé (ex: "AG Moknine") vers ses informations complètes.
+ * Options : { withoutCode: true } pour omettre le code numérique (ex: contrats d'assurance Vie).
+ */
+export function resolveAgencyInfo(rawCode, options = {}) {
+  const { withoutCode = false } = options || {};
   const rawStr = String(rawCode ?? "").trim();
   if (!rawStr) {
     return {
@@ -234,6 +267,7 @@ export function resolveAgencyInfo(rawCode) {
       messagerie: "",
       nomComplet: "Agence non renseignée",
       labelAvecDelegation: "Agence non renseignée",
+      displayNoCode: "N/A",
       displayWithCode: "N/A",
     };
   }
@@ -246,18 +280,42 @@ export function resolveAgencyInfo(rawCode) {
     }
   }
 
+  // Recherche par nom / canal de souscription (ex: "AG Moknine", "Agence Moknine", "Succursale Sousse 1")
   if (!entry) {
+    const normInput = normalizeAgencyKey(rawStr);
+    entry = AGENCES_NAME_INDEX.exactMap.get(normInput) || null;
+    if (!entry) {
+      const strippedInput = normInput.replace(/^(ag|agence|succursale|courtier|bureau)\s+/i, "").trim();
+      const candidates = AGENCES_NAME_INDEX.shortMap.get(strippedInput) || [];
+      if (candidates.length === 1) {
+        entry = candidates[0];
+      } else if (candidates.length > 1) {
+        const wantsAgence = /^(ag|agence)\b/.test(normInput);
+        const wantsSucc = /^succursale\b/.test(normInput);
+        entry = candidates.find(c =>
+          wantsAgence ? c.type.toLowerCase() === "agence"
+            : wantsSucc ? c.type.toLowerCase() === "succursale"
+              : false
+        ) || candidates[0];
+      }
+    }
+  }
+
+  if (!entry) {
+    const alreadyPrefixed = /^(ag\s|agence|succursale|courtier|si[eè]ge|agent\s)/i.test(rawStr);
+    const cleanLabel = alreadyPrefixed ? rawStr : `Agence ${rawStr}`;
     return {
       found: false,
-      code: rawStr,
+      code: withoutCode ? "" : rawStr,
       nom: rawStr,
       type: "",
       delegation: "",
       gouvernorat: "",
       chef: "",
       messagerie: "",
-      nomComplet: `Agence ${rawStr}`,
-      labelAvecDelegation: `Agence ${rawStr}`,
+      nomComplet: cleanLabel,
+      labelAvecDelegation: cleanLabel,
+      displayNoCode: rawStr,
       displayWithCode: rawStr,
     };
   }
@@ -274,15 +332,24 @@ export function resolveAgencyInfo(rawCode) {
     labelAvecDelegation = `${nomComplet} (${gouvernoratClean})`;
   }
 
-  const displayWithCode = !isSiege && delegationClean
-    ? `${entry.code} - ${nomComplet} (Délégation ${delegationClean})`
+  const displayNoCode = !isSiege && delegationClean
+    ? `${nomComplet} (Délégation ${delegationClean})`
     : !isSiege && gouvernoratClean
-      ? `${entry.code} - ${nomComplet} (${gouvernoratClean})`
-      : `${entry.code} - ${nomComplet}`;
+      ? `${nomComplet} (${gouvernoratClean})`
+      : nomComplet;
+
+  const displayWithCode = withoutCode
+    ? displayNoCode
+    : (!isSiege && delegationClean
+      ? `${entry.code} - ${nomComplet} (Délégation ${delegationClean})`
+      : !isSiege && gouvernoratClean
+        ? `${entry.code} - ${nomComplet} (${gouvernoratClean})`
+        : `${entry.code} - ${nomComplet}`);
 
   return {
     found: true,
-    code: entry.code,
+    code: withoutCode ? "" : entry.code,
+    rawCode: entry.code,
     nom: entry.nom,
     type: entry.type,
     delegation: delegationClean,
@@ -291,6 +358,7 @@ export function resolveAgencyInfo(rawCode) {
     messagerie: entry.messagerie,
     nomComplet,
     labelAvecDelegation,
+    displayNoCode,
     displayWithCode,
   };
 }

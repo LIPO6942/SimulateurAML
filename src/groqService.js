@@ -238,11 +238,14 @@ Format de réponse JSON STRICT (sans aucun autre texte) :
 function enrichAnalysisWithAgency(resultObj, fallbackAgenceCode = "") {
     if (!resultObj || typeof resultObj !== "object") return resultObj;
     const champs = resultObj.champs_extraits || {};
-    const rawCode = champs.AGENCE || champs.CODE_AGENCE || champs.C_AGENCE || fallbackAgenceCode;
-    const agencyInfo = resolveAgencyInfo(rawCode);
+    const rawCode = getFieldCI(champs, "AGENCE", "CODE_AGENCE", "C_AGENCE", "Canal de souscription", "canal_de_souscription", "agence") || fallbackAgenceCode;
+    const srcSys = String(getFieldCI(champs, "source_system", "SOURCE_SYSTEM") || "").toLowerCase();
+    const typeContrat = String(getFieldCI(champs, "Type de contrat", "type_de_contrat", "LIB_PRODUIT") || "").toLowerCase();
+    const isVie = srcSys.includes("vie") || typeContrat.includes("epargne") || typeContrat.includes("vie") || typeContrat.includes("capitalisation");
+    const agencyInfo = resolveAgencyInfo(rawCode, { withoutCode: isVie });
 
     if (!resultObj.analyse) resultObj.analyse = {};
-    resultObj.analyse.agence_code = agencyInfo.code;
+    resultObj.analyse.agence_code = isVie ? "" : agencyInfo.code;
     resultObj.analyse.agence_libelle = agencyInfo.displayWithCode;
     resultObj.analyse.agence_info = agencyInfo;
 
@@ -362,8 +365,10 @@ export async function evaluateTransactionDataWithGroq(data, options = {}) {
         return evaluateTransactionLocally(data, options);
     }
 
-    const rawAgence = data?.AGENCE || data?.CODE_AGENCE || data?.C_AGENCE || data?.agence || "";
-    const agencyInfo = resolveAgencyInfo(rawAgence);
+    const rawAgence = getFieldCI(data, "AGENCE", "CODE_AGENCE", "C_AGENCE", "Canal de souscription", "canal_de_souscription", "agence") || "";
+    const isVieG = String(getFieldCI(data, "source_system", "SOURCE_SYSTEM") || "").toLowerCase().includes("vie")
+        || String(getFieldCI(data, "Type de contrat", "type_de_contrat") || "").toLowerCase().includes("epargne");
+    const agencyInfo = resolveAgencyInfo(rawAgence, { withoutCode: isVieG });
     const agencyHint = agencyInfo.found
         ? `\nAgence identifiée : ${agencyInfo.displayWithCode}`
         : "";
@@ -717,27 +722,35 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         LIB_CIE: getFieldCI(rawFields, "LIB_CIE", "lib_cie"),
         N_BRA: getFieldCI(rawFields, "N_BRA", "n_bra"),
         LIB_BRANCHE: getFieldCI(rawFields, "LIB_BRANCHE", "LIB_BRAN", "lib_branche"),
-        LIB_PRODUIT: getFieldCI(rawFields, "LIB_PRODUIT", "lib_produit", "PRODUIT", "produit"),
+        LIB_PRODUIT: getFieldCI(rawFields, "LIB_PRODUIT", "lib_produit", "PRODUIT", "produit", "Type de contrat", "type_de_contrat", "type_contrat"),
         MAX_CAP: getFieldCI(rawFields, "MAX_CAP", "max_cap"),
         VAL_VENTE: getFieldCI(rawFields, "VAL_VENTE", "val_vente"),
         VAL_NEUF: getFieldCI(rawFields, "VAL_NEUF", "val_neuf"),
         PRIME_ENCAIS: getFieldCI(rawFields, "PRIME_ENCAIS", "prime_encais", "PRIME", "prime"),
         M: getFieldCI(rawFields, "M", "m"),
+        MODE_PAIEMENT: getFieldCI(rawFields, "MODE_PAIEMENT", "mode_paiement", "modePaiement", "MOYEN_PAIEMENT", "moyen_paiement"),
         source_system: getFieldCI(rawFields, "source_system", "SOURCE_SYSTEM"),
     };
 
-    const nom = getFieldCI(rawFields, "NOM_ADH", "nom") || (hasFields ? "Sociétaire" : "BADRI ISSAM");
+    const nom = getFieldCI(rawFields, "NOM_ADH", "NomComplet_Souscripteur", "nom_souscripteur", "souscripteur", "nom") || (hasFields ? "Sociétaire" : "BADRI ISSAM");
     const titre = getFieldCI(rawFields, "LIB_TIT", "titre") || "Mr";
-    const prof = getFieldCI(rawFields, "LIB_PROF", "profession", "activite") || (hasFields ? "Salarié" : "CHAUFFEUR DE TAXI");
+    const prof = getFieldCI(rawFields, "LIB_PROF", "Profession ou activite declaree du souscripteur", "profession_souscripteur", "profession", "activite") || (hasFields ? "Salarié" : "CHAUFFEUR DE TAXI");
     const cin = getFieldCI(rawFields, "CIN", "cin") || (hasFields ? "N/A" : "8772861");
-    const agence = getFieldCI(rawFields, "AGENCE", "CODE_AGENCE", "C_AGENCE", "agence") || (hasFields ? "" : "117");
-    const agencyInfo = resolveAgencyInfo(agence);
+    const agence = getFieldCI(rawFields, "AGENCE", "CODE_AGENCE", "C_AGENCE", "Canal de souscription", "canal_de_souscription", "canal_souscription", "agence") || (hasFields ? "" : "117");
+    const productInfo = resolveProductInfo(normFields);
+    const produitCourt = shortProductLabel(productInfo);
+    const branchDetected = detectBranchAndSystem(normFields);
+    const sourceSystem = normFields.source_system || productInfo.source_system || branchDetected.source_system || "Auto/Irds";
+    const isVieTx = branchDetected.isVie || sourceSystem.toLowerCase().includes("vie");
+
+    // Dans les produits d'assurance Vie (ex: "Canal de souscription: AG Moknine"), extraire et afficher sans code numérique
+    const agencyInfo = resolveAgencyInfo(agence, { withoutCode: isVieTx });
     const agenceNote = agencyInfo.found
-        ? `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`
-        : (agence ? `Agence ${agence}` : "Agence non renseignée");
+        ? (isVieTx ? agencyInfo.labelAvecDelegation : `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`)
+        : (agence ? agencyInfo.nomComplet : "Agence non renseignée");
     const agenceCourt = agencyInfo.found
         ? agencyInfo.labelAvecDelegation
-        : (agence ? `Agence ${agence}` : "l'agence");
+        : (agence ? agencyInfo.nomComplet : "l'agence");
     const rawCProf = getFieldCI(rawFields, "C_PROF", "c_prof") || "";
     const profInfo = resolveProfessionInfo(prof, rawCProf);
     const profNaturelle = profInfo.humanLabel;
@@ -745,19 +758,13 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         ? `${profInfo.regToolsActivity} (${prof})`
         : prof;
     const police = getFieldCI(rawFields, "N_POLICE", "police") || (hasFields ? "N/A" : "100117104");
-    const effPol = getFieldCI(rawFields, "EFF_POL", "dateEffet") || (hasFields ? "N/A" : "13/07/2024");
-    const finPol = getFieldCI(rawFields, "FIN_POL") || "";
-    const quittance = getFieldCI(rawFields, "N_QUITTANCE", "quittance") || (hasFields ? "N/A" : "451255108");
-    const effQuit = getFieldCI(rawFields, "EFF_QUIT") || (hasFields ? "N/A" : "13/01/2026");
+    const effPol = getFieldCI(rawFields, "EFF_POL", "Date de souscription contrat", "date_souscription_contrat", "dateSouscription", "dateEffet") || (hasFields ? "N/A" : "13/07/2024");
+    const finPol = getFieldCI(rawFields, "FIN_POL", "Date_fin_effet", "date_fin_effet") || "";
+    const quittance = getFieldCI(rawFields, "N_QUITTANCE", "quittance", "ID_REGLEMENT", "id_reglement") || (hasFields ? "N/A" : "451255108");
+    const effQuit = getFieldCI(rawFields, "EFF_QUIT", "D_ENCAIS", "Date d encaissement", "Date d'encaissement", "date_encaissement") || (hasFields ? "N/A" : "13/01/2026");
     const cStatut = String(getFieldCI(rawFields, "CSTATUT") ?? (hasFields ? "" : "2")).trim();
-    const rawStatutCon = getFieldCI(rawFields, "STATUT_CON");
+    const rawStatutCon = getFieldCI(rawFields, "STATUT_CON", "Statut du contrat", "statut_contrat");
     const statutContrat = (rawStatutCon || (cStatut === "0" ? "en vigueur" : cStatut === "2" ? "suspendu" : "")).toLowerCase();
-
-    // Détection automatique du produit contracté et de la branche
-    const productInfo = resolveProductInfo(normFields);
-    const produitCourt = shortProductLabel(productInfo);
-    const branchDetected = detectBranchAndSystem(normFields);
-    const sourceSystem = normFields.source_system || productInfo.source_system || branchDetected.source_system || "Auto/Irds";
 
     // Traitement du montant (millimes vs Dinars)
     const rawPrimeEncais = normFields.PRIME_ENCAIS ?? getFieldCI(rawFields, "montant");
@@ -772,10 +779,58 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     const valBienDinars = parseMontantTnd(rawValBien, hasFields ? 0 : 20000);
     const valBienFmt = valBienDinars.toLocaleString('fr-FR', { useGrouping: 'always' }) + " TND";
 
-    // Mode d'encaissement (M = 1 => Espèces)
-    const mVal = String(normFields.M ?? "1").trim();
-    const isEspeces = mVal === "1";
-    const mode = isEspeces ? "Espèces (M=1)" : "Chèque / Virement / Bancaire";
+    // Mode d'encaissement : priorité à MODE_PAIEMENT (VIREMENT, CHEQUE, ESPECES...), sinon M (1 = Espèces)
+    const rawModePaiement = String(normFields.MODE_PAIEMENT ?? "").trim();
+    const modeNorm = rawModePaiement
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase()
+        .trim();
+    const rawM = normFields.M !== undefined && normFields.M !== null ? String(normFields.M).trim() : "";
+
+    let isEspeces = false;
+    let mVal = rawM;
+    let mode = "Non précisé";
+
+    if (modeNorm) {
+        if (/^(ESPEC|CASH|LIQUID|1$)/.test(modeNorm)) {
+            isEspeces = true;
+            mVal = rawM || "1";
+            mode = rawM === "1" ? "Espèces (M=1)" : `Espèces (${rawModePaiement})`;
+        } else if (modeNorm.includes("VIREMENT")) {
+            isEspeces = false;
+            mVal = rawM || "VIREMENT";
+            mode = "Virement bancaire";
+        } else if (modeNorm.includes("CHEQUE")) {
+            isEspeces = false;
+            mVal = rawM || "CHEQUE";
+            mode = "Chèque";
+        } else if (modeNorm.includes("PRELEVEMENT")) {
+            isEspeces = false;
+            mVal = rawM || "PRELEVEMENT";
+            mode = "Prélèvement bancaire";
+        } else if (modeNorm.includes("CARTE") || modeNorm.includes("TPE")) {
+            isEspeces = false;
+            mVal = rawM || "CARTE";
+            mode = "Carte bancaire / TPE";
+        } else if (modeNorm.includes("TRAITE") || modeNorm.includes("EFFET")) {
+            isEspeces = false;
+            mVal = rawM || "TRAITE";
+            mode = "Traite / Effet";
+        } else {
+            isEspeces = false;
+            mVal = rawM || rawModePaiement;
+            mode = rawModePaiement;
+        }
+    } else if (rawM !== "") {
+        isEspeces = rawM === "1";
+        mVal = rawM;
+        mode = isEspeces ? "Espèces (M=1)" : `Chèque / Virement / Bancaire (M=${rawM})`;
+    } else if (!hasFields) {
+        isEspeces = true;
+        mVal = "1";
+        mode = "Espèces (M=1)";
+    }
 
     // Ratio prime / valeur
     const ratio = valBienDinars > 0 ? (montantDinars / valBienDinars) * 100 : 0;
@@ -824,6 +879,11 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     const modTypeRaw = getFieldCI(rawFields, "modification_type") || getFieldCI(rawFields, "TYPE_OP") || "";
     const typeOpRaw = getFieldCI(rawFields, "typeOperation") || (valeurRachatVal > 0 ? "rachat" : montantAvanceVal > 0 ? "avance" : "souscription");
 
+    const rawPrimesVerseesVie = getFieldCI(rawFields, "Montant total des primes versees", "montant total des primes versees", "primesVieTotales", "primesVieCumulees", "PRIMES_VIE_CUMULEES");
+    const primesVieTotalesVal = parseMontantTnd(rawPrimesVerseesVie, 0);
+    const capitalVieRawVal = parseMontantTnd(getFieldCI(rawFields, "capital"), 0);
+    const capitalPreviousRawVal = parseMontantTnd(getFieldCI(rawFields, "Capital_previous", "capital_previous"), 0);
+
     // Évaluation via le moteur officiel des 13 scénarios
     const amlProfile = {
         nom,
@@ -840,7 +900,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         LIB_CIE: normFields.LIB_CIE,
         N_BRA: normFields.N_BRA,
         LIB_BRANCHE: normFields.LIB_BRANCHE,
-        LIB_PRODUIT: productInfo.nomProduit,
+        LIB_PRODUIT: normFields.LIB_PRODUIT || productInfo.nomProduit,
         produit: productInfo.nomProduit,
         produitInfo: productInfo,
         branche: productInfo.branche,
@@ -848,18 +908,21 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         typeOperation: typeOpRaw,
         modification_type: modTypeRaw,
         capitalAssure: effectiveCapNonVie,
-        capitalAssureVie: branchDetected.isVie ? effectiveCapNonVie : 0,
+        capitalAssureVie: isVieTx ? (effectiveCapNonVie || capitalVieRawVal) : 0,
+        capital: capitalVieRawVal,
+        Capital_previous: capitalPreviousRawVal,
         estCumulMultiContrats,
         capitalContratFmt: capitalAssureDinars > 0 ? `${formatAmountTN(capitalAssureDinars)} DT` : null,
         prime: montantDinars,
         primeFmt: montantFmt,
+        primesVieTotales: primesVieTotalesVal > 0 ? primesVieTotalesVal : (isVieTx ? montantDinars : 0),
         effPol,
         variantSeed: Number(options.variantSeed || 0),
         paiementEspeces: isEspeces ? montantDinars : 0,
         cumulEspeces1An: cumulEspeces1AnDinars,
         isEspeces,
         M: mVal,
-        MODE_PAIEMENT: isEspeces ? "ESPECE" : "AUTRE",
+        MODE_PAIEMENT: rawModePaiement || (isEspeces ? "ESPECE" : (mVal || "")),
         police,
         quittance,
         agence,
@@ -877,9 +940,9 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         nbContrats3Ans: Number(getFieldCI(rawFields, "nbContrats3Ans") || getFieldCI(rawFields, "NB_CONTRATS_3ANS") || 0),
         souscriptionsMultiples: parseBoolField(getFieldCI(rawFields, "souscriptionsMultiples")),
         augmentationCapital: Number(getFieldCI(rawFields, "augmentationCapital") || 0),
-        primesVieCumulees: parseMontantTnd(getFieldCI(rawFields, "primesVieCumulees") ?? getFieldCI(rawFields, "PRIMES_VIE_CUMULEES"), 0),
-        dateSouscription: getFieldCI(rawFields, "dateSouscription"),
-        dateOperation: getFieldCI(rawFields, "dateOperation")
+        primesVieCumulees: primesVieTotalesVal,
+        dateSouscription: effPol !== "N/A" ? effPol : getFieldCI(rawFields, "dateSouscription"),
+        dateOperation: effQuit !== "N/A" ? effQuit : getFieldCI(rawFields, "dateOperation")
     };
 
     const alertResults = checkAlert(amlProfile);
@@ -1395,6 +1458,7 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
             VAL_NEUF: normFields.VAL_NEUF || "0",
             PRIME_ENCAIS: normFields.PRIME_ENCAIS || (hasFields ? "0" : "70416"),
             M: mVal,
+            MODE_PAIEMENT: rawModePaiement || (isEspeces ? "ESPECE" : ""),
             N_QUITTANCE: quittance,
             EFF_QUIT: effQuit,
             FIN_QUIT: getFieldCI(rawFields, "FIN_QUIT") || (hasFields ? "" : "12/07/2026"),

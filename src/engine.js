@@ -237,16 +237,17 @@ export function pickHumanVariant(variants = [], data = {}, tag = "") {
  */
 export function generateDecisionsForScenario(scenario, matchInfo, client) {
   const productInfo = resolveProductInfo(client);
+  const isVieProduct = productInfo.branche === "Vie" || String(client.source_system || "").toLowerCase().includes("vie");
   const nom = client.nom ? `${client.prenom ? client.prenom + ' ' : ''}${client.nom}` : "Sociétaire";
   const profession = client.activite || client.LIB_PROF || "Salarié";
   const risque = client.niveauRisque || "RM/RF";
   const police = client.police || client.N_POLICE || "En cours";
   const quittance = client.quittance || client.N_QUITTANCE || "";
-  const rawAgence = client.agence || client.AGENCE || client.CODE_AGENCE || client.C_AGENCE || "";
-  const agencyInfo = resolveAgencyInfo(rawAgence);
+  const rawAgence = client.agence || client.AGENCE || client.CODE_AGENCE || client.C_AGENCE || client["Canal de souscription"] || "";
+  const agencyInfo = resolveAgencyInfo(rawAgence, { withoutCode: isVieProduct });
   const agence = agencyInfo.found
-    ? `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`
-    : (rawAgence ? `Agence ${rawAgence}` : "Agence Principale");
+    ? (isVieProduct ? agencyInfo.labelAvecDelegation : `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`)
+    : (rawAgence ? agencyInfo.nomComplet : "Agence Principale");
   const primeDinars = Number(client.prime || 0);
   const primeFmt = client.primeFmt || (primeDinars > 0
     ? `${primeDinars.toLocaleString('fr-FR', { useGrouping: 'always', minimumFractionDigits: primeDinars % 1 !== 0 ? 3 : 0, maximumFractionDigits: 3 })} DT`
@@ -557,6 +558,11 @@ export function detectBranchAndSystem(profile = {}) {
   const nCie = String(profile.N_CIE ?? profile.n_cie ?? "").trim();
   const libCie = (profile.LIB_CIE || profile.lib_cie || "").toUpperCase().trim();
   const libBranche = (profile.LIB_BRANCHE || profile.LIB_BRAN || profile.lib_branche || "").toUpperCase().trim();
+  const libProduitNorm = (profile.LIB_PRODUIT || profile.lib_produit || profile.PRODUIT || profile["Type de contrat"] || profile.type_de_contrat || "")
+    .toUpperCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
 
   // 1. Détection directe par code C_BR
   if (cBr && BRANCHES_MAPPING[cBr]) {
@@ -572,10 +578,16 @@ export function detectBranchAndSystem(profile = {}) {
     };
   }
 
-  // 2. Détection par N_CIE ou LIB_CIE
-  if (["600", "601", "602", "603", "604"].includes(nCie) || libCie.includes("EPARGNE") || (libCie.includes("VIE") && !libCie.includes("VI_SCO"))) {
+  // 2. Détection par N_CIE, LIB_CIE ou libellé Vie explicite (ex: "Epargne Individuelle")
+  if (
+    ["600", "601", "602", "603", "604"].includes(nCie) ||
+    libCie.includes("EPARGNE") ||
+    (libCie.includes("VIE") && !libCie.includes("VI_SCO")) ||
+    libProduitNorm.includes("EPARGNE") ||
+    libProduitNorm.includes("CAPITALISATION")
+  ) {
     const m = BRANCHES_MAPPING.E;
-    return { code: "E", nom: m.nom, branche: "Vie", source_system: "vie encaissement", isVie: true, isHabitation: false, isNonVieIrds: false };
+    return { code: "E", nom: m.nom, branche: "Vie", source_system: profile.source_system || "vie encaissement", isVie: true, isHabitation: false, isNonVieIrds: false };
   }
 
   if (["650", "655", "656", "660", "665"].includes(nCie) || libCie.includes("PREVOY") || libCie.includes("COLL_DECES") || libCie.includes("IDR")) {
@@ -657,7 +669,7 @@ export function resolveProductInfo(profile = {}) {
   const cProd = String(profile.C_PRODUIT ?? profile.c_produit ?? profile.CODE_PRODUIT ?? profile.code_produit ?? profile.N_PRODUIT ?? profile.n_produit ?? "").trim();
   const libCie = (profile.LIB_CIE || profile.lib_cie || "").toUpperCase().trim();
   const libBranche = (profile.LIB_BRANCHE || profile.LIB_BRAN || profile.lib_branche || "").toUpperCase().trim();
-  const libProduit = (profile.LIB_PRODUIT || profile.lib_produit || profile.PRODUIT || profile.produit || "").trim();
+  const libProduit = (profile.LIB_PRODUIT || profile.lib_produit || profile.PRODUIT || profile.produit || profile["Type de contrat"] || profile.type_de_contrat || "").trim();
 
   // 1. Recherche directe par code compagnie / produit (N_CIE ou C_PRODUIT) dans toutes les branches
   const searchCode = cProd || nCie;
@@ -688,11 +700,12 @@ export function resolveProductInfo(profile = {}) {
   // 2. Si un libellé produit explicite est fourni
   if (libProduit) {
     const branchInfo = detectBranchAndSystem(profile);
+    const hasNumericCode = !!searchCode && /^\d+$/.test(searchCode);
     return {
       codeProduit: searchCode || branchInfo.code,
       codeBranche: branchInfo.code,
       nomProduit: libProduit,
-      libelleComplet: `${libProduit}${searchCode ? ` (Code ${searchCode})` : ''}`,
+      libelleComplet: `${libProduit}${hasNumericCode ? ` (Code ${searchCode})` : ''}`,
       nomBranche: branchInfo.nom,
       branche: branchInfo.branche,
       source_system: branchInfo.source_system
@@ -798,14 +811,17 @@ export function checkAlert(profile = {}) {
   const capVieFin = Number(profile.capitalAssureVie ?? profile.Capital_fin_contrat ?? (isVieTx ? capNonVie : 0));
   // Primes cumulées Vie
   const primesVieTotales = Number(profile.primesVieTotales || profile["montant total des primes versees"] || (isVieTx ? primeNonVie : 0));
-  // Espèces
-  const especes = Number(profile.paiementEspeces || profile.amount || profile.montant || (String(profile.M).trim() === "1" ? primeNonVie : 0));
-  const modePaiement = String(profile.MODE_PAIEMENT || profile.M || profile.modePaiement || "")
+  // Espèces : ne jamais considérer un virement/chèque/prélèvement comme espèces
+  const modePaiement = String(profile.MODE_PAIEMENT || profile.mode_paiement || profile.modePaiement || profile.M || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toUpperCase()
     .trim();
-  const isModeEspeces = modePaiement.startsWith("ESPEC") || modePaiement === "CASH" || modePaiement === "1" || !!profile.isEspeces;
+  const isModeNonCash = /^(VIREMENT|CHEQUE|PRELEVEMENT|CARTE|TPE|TRAITE|EFFET|BANCAIRE|AUTRE)/.test(modePaiement);
+  const isModeEspeces = !isModeNonCash && (modePaiement.startsWith("ESPEC") || modePaiement === "CASH" || modePaiement === "LIQUIDE" || modePaiement === "1" || !!profile.isEspeces);
+  const especes = isModeNonCash
+    ? 0
+    : Number(profile.paiementEspeces || profile.amount || profile.montant || (isModeEspeces ? primeNonVie : 0));
 
   const indicators = [];
 
@@ -814,7 +830,7 @@ export function checkAlert(profile = {}) {
   // ─────────────────────────────────────────────────────────────────────────────
   {
     const scen = AML_SCENARIOS[0];
-    const isTrigger = sourceSys.includes("auto") || sourceSys.includes("irds") || isNonVieIrds || profile.typeOperation === "souscription" || !sourceSys;
+    const isTrigger = !isVieTx && (sourceSys.includes("auto") || sourceSys.includes("irds") || isNonVieIrds || profile.typeOperation === "souscription" || !sourceSys);
     const rule = scen.sousRegles.find(r => r.groupe === groupeKey && r.risqueEleve === isRisqueEleve) || scen.sousRegles[2];
     const isAlert = isTrigger && (capNonVie > rule.seuilDT || capNonVie > rule.seuilMillimes);
     const decisions = isAlert ? generateDecisionsForScenario(scen, { valeur: capNonVie, valeurFmt: `${formatAmountTN(capNonVie)} DT`, rule }, profile) : null;
@@ -839,7 +855,7 @@ export function checkAlert(profile = {}) {
   // ─────────────────────────────────────────────────────────────────────────────
   {
     const scen = AML_SCENARIOS[1];
-    const isTrigger = sourceSys.includes("auto") || sourceSys.includes("irds") || isNonVieIrds || profile.typeOperation === "souscription" || profile.typeOperation === "prime" || !sourceSys;
+    const isTrigger = !isVieTx && (sourceSys.includes("auto") || sourceSys.includes("irds") || isNonVieIrds || profile.typeOperation === "souscription" || profile.typeOperation === "prime" || !sourceSys);
     const rule = scen.sousRegles.find(r => r.groupe === groupeKey && r.risqueEleve === isRisqueEleve) || scen.sousRegles[2];
     const isAlert = isTrigger && (primeNonVie > rule.seuilDT || primeNonVie > rule.seuilMillimes);
     const decisions = isAlert ? generateDecisionsForScenario(scen, { valeur: primeNonVie, valeurFmt: `${primeNonVie.toLocaleString('fr-FR', { useGrouping: 'always', minimumFractionDigits: primeNonVie % 1 !== 0 ? 3 : 0, maximumFractionDigits: 3 })} DT`, rule }, profile) : null;
@@ -1047,7 +1063,7 @@ export function checkAlert(profile = {}) {
     const scen = AML_SCENARIOS[9];
     const ruleUnitaire = scen.sousRegles[0];
     const ruleCumul = scen.sousRegles[1];
-    const isCashChannel = isModeEspeces || !modePaiement;
+    const isCashChannel = isModeEspeces || (!modePaiement && especes > 0);
     const depasseUnitaire = isCashChannel && (especes > ruleUnitaire.seuilDT || especes > ruleUnitaire.seuilMillimes);
     const cumul1An = Number(profile.cumulEspeces1An || profile.cumulPrimesEspeces1An || profile.sommePrimesEspeces1An || 0);
     const depasseCumul1An = isCashChannel && especes <= ruleCumul.seuilUnitaireMaxDT && (cumul1An > ruleCumul.seuilDT || cumul1An > ruleCumul.seuilMillimes);
@@ -1089,7 +1105,7 @@ export function checkAlert(profile = {}) {
   {
     const scen = AML_SCENARIOS[10];
     const rule = scen.sousRegles.find(r => r.groupe === groupeKey && r.risqueEleve === isRisqueEleve) || scen.sousRegles[2];
-    const isTrigger = sourceSys.includes("vie") || profile.produitVie || profile.typeOperation === "souscription";
+    const isTrigger = isVieTx && (sourceSys.includes("vie") || profile.produitVie || profile.typeOperation === "souscription");
     const isAlert = isTrigger && (capVieFin > rule.seuilDT || capVieFin > rule.seuilMillimes);
     const decisions = isAlert ? generateDecisionsForScenario(scen, { valeurFmt: `${formatAmountTN(capVieFin)} DT`, rule }, profile) : null;
 
@@ -1114,7 +1130,7 @@ export function checkAlert(profile = {}) {
   {
     const scen = AML_SCENARIOS[11];
     const rule = scen.sousRegles.find(r => r.groupe === groupeKey && r.risqueEleve === isRisqueEleve) || scen.sousRegles[2];
-    const isTrigger = sourceSys.includes("vie") || profile.produitVie || profile.typeOperation === "souscription" || profile.typeOperation === "prime";
+    const isTrigger = isVieTx && (sourceSys.includes("vie") || profile.produitVie || profile.typeOperation === "souscription" || profile.typeOperation === "prime");
     const isAlert = isTrigger && (primesVieTotales > rule.seuilDT || primesVieTotales > rule.seuilMillimes);
     const decisions = isAlert ? generateDecisionsForScenario(scen, { valeurFmt: `${formatAmountTN(primesVieTotales)} DT`, rule }, profile) : null;
 
@@ -1343,15 +1359,16 @@ export function evaluateStrongSuspicion(profile = {}, alertData = {}) {
  */
 export function buildStrongSuspicionCTAFText(profile = {}, alertes = [], assessment = {}) {
   const productInfo = resolveProductInfo(profile);
+  const isVieProduct = productInfo.branche === "Vie" || String(profile.source_system || "").toLowerCase().includes("vie");
   const nom = profile.nom ? `${profile.prenom ? profile.prenom + ' ' : ''}${profile.nom}` : "Sociétaire";
   const profession = profile.activite || profile.LIB_PROF || "Non renseignée";
   const risque = profile.niveauRisque || "RM/RF";
   const police = profile.police || profile.N_POLICE || "En cours";
-  const rawAgence = profile.agence || profile.AGENCE || profile.CODE_AGENCE || profile.C_AGENCE || "";
-  const agencyInfo = resolveAgencyInfo(rawAgence);
+  const rawAgence = profile.agence || profile.AGENCE || profile.CODE_AGENCE || profile.C_AGENCE || profile["Canal de souscription"] || "";
+  const agencyInfo = resolveAgencyInfo(rawAgence, { withoutCode: isVieProduct });
   const agence = agencyInfo.found
-    ? `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`
-    : (rawAgence ? `Agence ${rawAgence}` : "Agence non renseignée");
+    ? (isVieProduct ? agencyInfo.labelAvecDelegation : `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`)
+    : (rawAgence ? agencyInfo.nomComplet : "Agence non renseignée");
 
   const scenList = alertes.length > 0
     ? alertes.map(a => `- ${a.code || `S${a.id}`} : ${a.label}${a.valeurs ? ` (${a.valeurs})` : ""}`).join("\n")
