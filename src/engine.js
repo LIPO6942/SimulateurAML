@@ -342,7 +342,7 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
   const doitDeclarer = client.decision === "DECLARATION_SOUPCON" || client.doitDeclarer === true;
 
   const motifSoupcon = doitDeclarer
-    ? `DÉCLARATION DE SOUPÇON (Réf. : CTAF — Loi organique n°2015-26 modifiée par n°2019-09, art. 125 ; Règlement CGA n°02/2019, avec l'extension du périmètre au financement de la prolifération des armes par l'avenant du 27 juin 2025, arts. 12-13)
+    ? `DÉCLARATION DE SOUPÇON (Réf. : CTAF — Loi organique n°2015-26 modifiée par n°2019-09, art. 125 ; Règlement CGA n°02/2019, dont l'avenant du 27 juin 2025 étend le périmètre au financement de la prolifération des armes; arts. 5, 12-13 sont pertinents selon les faits)
 
 1. EXPOSÉ FACTUEL :
 Le sociétaire ${nom}, exerçant la profession de ${profession} (profil de risque: ${risque}), a initié une opération sur le contrat ${data.libelleProduit || data.produit} n°${police} (${agence}) déclenchant le scénario réglementaire "${scenario.description}".
@@ -356,7 +356,7 @@ Montant / Donnée constatée : ${data.valeurFmt}.
 Conformément à l'article 125 de la Loi organique n°2015-26, modifiée par la loi organique n°2019-09, une opération suspecte doit être déclarée à la CTAF. Les articles 12 et 13 du Règlement CGA n°02/2019 prévoient l'examen des opérations inhabituelles, puis la suspension temporaire de l'opération non réalisée et sa déclaration lorsqu'un soupçon est retenu.`
     : `Il n'y a pas lieu de déclarer pour ce cas.
 
-Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux, de financement du terrorisme ou de financement de la prolifération des armes de destruction massive (FPADM). L'opération sur le contrat ${data.libelleProduit || data.produit} présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
+Au vu des informations disponibles sur le client, le produit et l'opération, aucun élément de soupçon n'a été identifié à ce stade; le criblage des listes et mesures de gel liés au FPADM n'est réputé réalisé que s'il est documenté dans le dossier. L'opération sur le contrat ${data.libelleProduit || data.produit} présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
 
   return {
     raisonCloture,
