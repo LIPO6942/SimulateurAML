@@ -488,11 +488,8 @@ export default function TransactionCaptureAnalyzer() {
   const isInvestigation = !isDS && (analyse.decision === "INVESTIGATION_REQUISE" || analyse.statut_recommande_regtools === "Investigation");
   const isCloture = !isDS && !isInvestigation;
   const fieldCount = Object.keys(extractedFields).length;
-  const rawSrcSysChip = String(getFieldCI(extractedFields, "source_system", "SOURCE_SYSTEM") || "").toLowerCase();
-  const rawTypeContratChip = String(getFieldCI(extractedFields, "Type de contrat", "type_de_contrat", "LIB_PRODUIT") || "").toLowerCase();
-  const isVieChip = rawSrcSysChip.includes("vie") || rawTypeContratChip.includes("epargne") || rawTypeContratChip.includes("vie") || rawTypeContratChip.includes("capitalisation");
   const rawAgence = getFieldCI(extractedFields, "AGENCE", "CODE_AGENCE", "C_AGENCE", "Canal de souscription", "canal_de_souscription", "agence");
-  const agencyInfo = resolveAgencyInfo(rawAgence, { withoutCode: isVieChip });
+  const agencyInfo = resolveAgencyInfo(rawAgence);
   const rawMaxCapField = getFieldCI(extractedFields, "MAX_CAP", "max_cap");
   const rawValVenteField = getFieldCI(extractedFields, "VAL_VENTE", "val_vente");
   const rawCapChipVal = (rawMaxCapField && String(rawMaxCapField).trim() !== "0") ? rawMaxCapField : rawValVenteField;
@@ -668,6 +665,15 @@ export default function TransactionCaptureAnalyzer() {
                 </span>
                 <span className="preview-chip">📑 Police: <strong>{rawPoliceChip || "N/A"}</strong></span>
                 <span className="preview-chip">🏢 Agence: <strong>{agencyInfo.displayWithCode}</strong></span>
+                {agencyInfo.found && agencyInfo.gouvernorat && (
+                  <span className="preview-chip">📍 Gouvernorat: <strong>{agencyInfo.gouvernorat}</strong></span>
+                )}
+                {agencyInfo.found && agencyInfo.chef && (
+                  <span className="preview-chip">👤 Chef d'agence: <strong>{agencyInfo.chef}</strong></span>
+                )}
+                {agencyInfo.found && agencyInfo.messagerie && (
+                  <span className="preview-chip">✉️ Email agence: <strong>{agencyInfo.messagerie}</strong></span>
+                )}
                 {rawStatutChip && (
                   <span className="preview-chip">⚠️ Statut contrat: <strong>{rawStatutChip}</strong></span>
                 )}
@@ -891,7 +897,13 @@ export default function TransactionCaptureAnalyzer() {
                   Règle : <strong>{analyse.regle_declenchee || "Paiement en espèce"}</strong> ·
                   Montant : <strong>{analyse.montant_converti_tnd || "70.416 TND"}</strong> ·
                   Mode : <strong>{analyse.mode_paiement_libelle || "Espèces (M=1)"}</strong> ·
-                  Agence : <strong>{analyse.agence_libelle || agencyInfo.displayWithCode}</strong> ·
+                  Agence : <strong>{analyse.agence_libelle || agencyInfo.displayWithCode}</strong>
+                  {(analyse.agence_info?.gouvernorat || agencyInfo.gouvernorat) && (
+                    <> ({analyse.agence_info?.gouvernorat || agencyInfo.gouvernorat})</>
+                  )}
+                  {(analyse.agence_info?.chef || agencyInfo.chef || analyse.agence_info?.messagerie || agencyInfo.messagerie) && (
+                    <> · Contact : <strong>{[analyse.agence_info?.chef || agencyInfo.chef, analyse.agence_info?.messagerie || agencyInfo.messagerie].filter(Boolean).join(" / ")}</strong></>
+                  )} ·
                   Risque : <span className={`risk-badge risk-${(analyse.niveau_risque || analyse.niveauRisque || "FAIBLE").toLowerCase()}`}>{analyse.niveau_risque || analyse.niveauRisque || "FAIBLE"}</span>
                   {(isDS || isInvestigation) && (
                     <>

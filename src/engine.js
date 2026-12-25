@@ -237,16 +237,15 @@ export function pickHumanVariant(variants = [], data = {}, tag = "") {
  */
 export function generateDecisionsForScenario(scenario, matchInfo, client) {
   const productInfo = resolveProductInfo(client);
-  const isVieProduct = productInfo.branche === "Vie" || String(client.source_system || "").toLowerCase().includes("vie");
   const nom = client.nom ? `${client.prenom ? client.prenom + ' ' : ''}${client.nom}` : "Sociétaire";
   const profession = client.activite || client.LIB_PROF || "Salarié";
   const risque = client.niveauRisque || "RM/RF";
   const police = client.police || client.N_POLICE || "En cours";
   const quittance = client.quittance || client.N_QUITTANCE || "";
   const rawAgence = client.agence || client.AGENCE || client.CODE_AGENCE || client.C_AGENCE || client["Canal de souscription"] || "";
-  const agencyInfo = resolveAgencyInfo(rawAgence, { withoutCode: isVieProduct });
+  const agencyInfo = resolveAgencyInfo(rawAgence);
   const agence = agencyInfo.found
-    ? (isVieProduct ? agencyInfo.labelAvecDelegation : `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`)
+    ? `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`
     : (rawAgence ? agencyInfo.nomComplet : "Agence Principale");
   const primeDinars = Number(client.prime || 0);
   const primeFmt = client.primeFmt || (primeDinars > 0
@@ -1359,15 +1358,14 @@ export function evaluateStrongSuspicion(profile = {}, alertData = {}) {
  */
 export function buildStrongSuspicionCTAFText(profile = {}, alertes = [], assessment = {}) {
   const productInfo = resolveProductInfo(profile);
-  const isVieProduct = productInfo.branche === "Vie" || String(profile.source_system || "").toLowerCase().includes("vie");
   const nom = profile.nom ? `${profile.prenom ? profile.prenom + ' ' : ''}${profile.nom}` : "Sociétaire";
   const profession = profile.activite || profile.LIB_PROF || "Non renseignée";
   const risque = profile.niveauRisque || "RM/RF";
   const police = profile.police || profile.N_POLICE || "En cours";
   const rawAgence = profile.agence || profile.AGENCE || profile.CODE_AGENCE || profile.C_AGENCE || profile["Canal de souscription"] || "";
-  const agencyInfo = resolveAgencyInfo(rawAgence, { withoutCode: isVieProduct });
+  const agencyInfo = resolveAgencyInfo(rawAgence);
   const agence = agencyInfo.found
-    ? (isVieProduct ? agencyInfo.labelAvecDelegation : `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`)
+    ? `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`
     : (rawAgence ? agencyInfo.nomComplet : "Agence non renseignée");
 
   const scenList = alertes.length > 0

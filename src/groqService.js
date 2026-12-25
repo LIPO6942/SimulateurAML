@@ -239,13 +239,10 @@ function enrichAnalysisWithAgency(resultObj, fallbackAgenceCode = "") {
     if (!resultObj || typeof resultObj !== "object") return resultObj;
     const champs = resultObj.champs_extraits || {};
     const rawCode = getFieldCI(champs, "AGENCE", "CODE_AGENCE", "C_AGENCE", "Canal de souscription", "canal_de_souscription", "agence") || fallbackAgenceCode;
-    const srcSys = String(getFieldCI(champs, "source_system", "SOURCE_SYSTEM") || "").toLowerCase();
-    const typeContrat = String(getFieldCI(champs, "Type de contrat", "type_de_contrat", "LIB_PRODUIT") || "").toLowerCase();
-    const isVie = srcSys.includes("vie") || typeContrat.includes("epargne") || typeContrat.includes("vie") || typeContrat.includes("capitalisation");
-    const agencyInfo = resolveAgencyInfo(rawCode, { withoutCode: isVie });
+    const agencyInfo = resolveAgencyInfo(rawCode);
 
     if (!resultObj.analyse) resultObj.analyse = {};
-    resultObj.analyse.agence_code = isVie ? "" : agencyInfo.code;
+    resultObj.analyse.agence_code = agencyInfo.code;
     resultObj.analyse.agence_libelle = agencyInfo.displayWithCode;
     resultObj.analyse.agence_info = agencyInfo;
 
@@ -366,9 +363,7 @@ export async function evaluateTransactionDataWithGroq(data, options = {}) {
     }
 
     const rawAgence = getFieldCI(data, "AGENCE", "CODE_AGENCE", "C_AGENCE", "Canal de souscription", "canal_de_souscription", "agence") || "";
-    const isVieG = String(getFieldCI(data, "source_system", "SOURCE_SYSTEM") || "").toLowerCase().includes("vie")
-        || String(getFieldCI(data, "Type de contrat", "type_de_contrat") || "").toLowerCase().includes("epargne");
-    const agencyInfo = resolveAgencyInfo(rawAgence, { withoutCode: isVieG });
+    const agencyInfo = resolveAgencyInfo(rawAgence);
     const agencyHint = agencyInfo.found
         ? `\nAgence identifiée : ${agencyInfo.displayWithCode}`
         : "";
@@ -743,14 +738,22 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     const sourceSystem = normFields.source_system || productInfo.source_system || branchDetected.source_system || "Auto/Irds";
     const isVieTx = branchDetected.isVie || sourceSystem.toLowerCase().includes("vie");
 
-    // Dans les produits d'assurance Vie (ex: "Canal de souscription: AG Moknine"), extraire et afficher sans code numérique
-    const agencyInfo = resolveAgencyInfo(agence, { withoutCode: isVieTx });
+    // Extraction de l'agence (code numérique en Auto/IRDS ou libellé sans code en Vie ex: "AG Moknine" -> code 191 + délégation + gouvernorat + chef + email)
+    const agencyInfo = resolveAgencyInfo(agence);
     const agenceNote = agencyInfo.found
-        ? (isVieTx ? agencyInfo.labelAvecDelegation : `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`)
+        ? `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`
         : (agence ? agencyInfo.nomComplet : "Agence non renseignée");
     const agenceCourt = agencyInfo.found
-        ? agencyInfo.labelAvecDelegation
+        ? `${agencyInfo.labelAvecDelegation} (code ${agencyInfo.code})`
         : (agence ? agencyInfo.nomComplet : "l'agence");
+    const agenceDetailsStr = agencyInfo.found
+        ? [
+            agencyInfo.displayWithCode,
+            agencyInfo.gouvernorat ? `Gouvernorat : ${agencyInfo.gouvernorat}` : "",
+            agencyInfo.chef ? `Chef d'agence : ${agencyInfo.chef}` : "",
+            agencyInfo.messagerie ? `Email : ${agencyInfo.messagerie}` : ""
+        ].filter(Boolean).join(" | ")
+        : agenceNote;
     const rawCProf = getFieldCI(rawFields, "C_PROF", "c_prof") || "";
     const profInfo = resolveProfessionInfo(prof, rawCProf);
     const profNaturelle = profInfo.humanLabel;
@@ -1099,7 +1102,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
             `⚙️ Origine : Alerte système interne (Simulateur 3 niveaux), et non une alerte générée par RegTools.`,
             `🔴 Niveau 3 : Soupçon fort caractérisé (${suspicionAssessment.motifs.length} critère${suspicionAssessment.motifs.length > 1 ? "s" : ""} cumulatif${suspicionAssessment.motifs.length > 1 ? "s" : ""}), Déclaration de Soupçon CTAF recommandée.`,
             ...suspicionAssessment.motifs.map(m => `Critère de soupçon fort : ${m}.`),
-            `Sociétaire : ${titre} ${nom} (${profKycDisplay}, risque ${risqueOverride === "RE" ? "RE" : "RM/RF"}), Agence : ${agencyInfo.displayWithCode}.`,
+            `Sociétaire : ${titre} ${nom} (${profKycDisplay}, risque ${risqueOverride === "RE" ? "RE" : "RM/RF"}), Agence : ${agenceDetailsStr}.`,
             `Opération : ${productInfo.nomProduit}, prime de ${montantFmt} réglée en ${mode}${capitalAssureDinars > 0 ? `, capital garanti ${formatAmountTN(capitalAssureDinars)} DT` : ""}.`
         ];
         raisonCloture = `NE PAS CLÔTURER : convergence d'indices graves (${suspicionAssessment.motifs[0]}); escalade conformité et DS CTAF recommandée (${agenceCourt}).`;
@@ -1141,7 +1144,7 @@ Alerte système interne du simulateur 3 niveaux (distincte des alertes généré
                 `Scénario ${triggeredAlerts.length >= 2 ? idx + 1 : "déclencheur"} : ${a.code} (${a.label}, ${a.valeurs}${a.seuil ? `, seuil ${a.seuil}` : ""}).`
             ),
             ...motifsNiv2.map(m => `Point d'attention : ${m}.`),
-            `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agencyInfo.displayWithCode}.`,
+            `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agenceDetailsStr}.`,
             `Opération : prime de ${montantFmt}${montantMillimesStr} en ${mode}${capitalAssureDinars > 0 ? ` (capital ${formatAmountTN(capitalAssureDinars)} DT)` : ""}.`
         ];
         raisonCloture = isEtudiantOuSansProf
@@ -1184,7 +1187,7 @@ Conduite à tenir : Maintenir le dossier au statut « Investigation » dans RegT
 
         points = [
             `Produit contracté identifié : ${productInfo.nomProduit} (${productInfo.nomBranche}).`,
-            `Agence rattachée : ${agencyInfo.displayWithCode}.`,
+            `Agence rattachée : ${agenceDetailsStr}.`,
             `Règlement de ${montantFmt}${montantMillimesStr} strictement INFÉRIEUR au seuil légal d'espèces de 5 000 DT (Loi n°2015-26 & Lignes directrices CGA).`,
             `Cohérence socio-économique : Sociétaire ${titre} ${nom}, exerçant l'activité de ${prof} (C_PROF ${rawFields.C_PROF || '55'}), dont le modèle économique génère couramment des règlements au comptant.`,
             `Proportionnalité de la prime : montant modique de ${montantFmt} pour une valeur déclarée de ${valBienFmt}.`,
@@ -1239,7 +1242,7 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
         regleDeclenchee = `Scénario 10: Paiement en espèces supérieur à 5 000 DT (M=1, ${montantFmt})`;
         points = [
             `Produit contracté identifié : ${productInfo.nomProduit} (${productInfo.nomBranche}).`,
-            `Agence rattachée : ${agencyInfo.displayWithCode}.`,
+            `Agence rattachée : ${agenceDetailsStr}.`,
             `Règle déclenchée : Paiement en espèces de ${montantFmt} dépassant le seuil de 5 000 DT (M = 1).`,
             `Cohérence socio-professionnelle : Sociétaire ${titre} ${nom}, exerçant la profession de ${prof}, générant une surface financière en parfaite adéquation avec la prime.`,
             `Proportionnalité de la prime : ${montantFmt} pour une valeur déclarée de ${valBienFmt} (ratio de ~${ratio.toFixed(1)}%, conforme aux barèmes du secteur).`,
@@ -1380,7 +1383,7 @@ Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénario
                 ...triggeredAlerts.map((a, idx) =>
                     `Scénario ${idx + 1} : ${a.code} (${a.label}, ${a.valeurs}${a.depasseSeuil === false ? `, seuil réf. ${a.seuil}` : a.seuil ? `, seuil ${a.seuil}` : ""}).`
                 ),
-                `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agencyInfo.displayWithCode}.`,
+                `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agenceDetailsStr}.`,
                 `Analyse KYC : sociétaire ${titre} ${nom} (${profKycDisplay}), cohérence économique confirmée sur l'ensemble des ${triggeredAlerts.length} alertes.`,
                 `Règlement de quittance : prime de ${montantFmt} en ${modeDesc}, absence de fractionnement ou de profil PEP/PPE.`
             ];
@@ -1395,28 +1398,28 @@ Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénario
                 points = [
                     `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${topAlert.valeurs}${topAlert.depasseSeuil === false ? `, seuil réf. ${topAlert.seuil}` : `, seuil ${topAlert.seuil}`}).`,
                     `Produit contracté identifié : ${productInfo.libelleComplet || productInfo.nomProduit}.`,
-                    `Agence rattachée : ${agencyInfo.displayWithCode}.`,
+                    `Agence rattachée : ${agenceDetailsStr}.`,
                     `Cohérence des capitaux assurés : ${detailContratCap}, cohérent avec le profil (${profKycDisplay}).`,
                     `Règlement de quittance : prime de ${montantFmt} réglée en ${modeDesc}${!depasseSeuilCash ? " (sous le seuil d'espèces de 5 000 DT)" : ""}, sans anomalie LCB-FT.`
                 ];
             } else if (topAlert.code === "SCEN_02" || topAlert.code === "SCEN_12") {
                 points = [
                     `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${topAlert.valeurs}${topAlert.depasseSeuil === false ? `, seuil réf. ${topAlert.seuil}` : `, seuil ${topAlert.seuil}`}).`,
-                    `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agencyInfo.displayWithCode}.`,
+                    `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agenceDetailsStr}.`,
                     `Adéquation tarifaire et KYC : prime de ${montantFmt} cohérente avec l'activité du client (${profKycDisplay})${!isHabProduct && valBienDinars > 0 ? ` et la valeur déclarée (${valBienFmt})` : ""}.`,
                     `Contrôle LCB-FT : aucun fractionnement ni profil PEP/PPE détecté.`
                 ];
             } else if (topAlert.code === "SCEN_10") {
                 points = [
                     `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${montantFmt} en ${modeDesc}, seuil légal 5 000 DT).`,
-                    `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agencyInfo.displayWithCode}.`,
+                    `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agenceDetailsStr}.`,
                     `Cohérence socio-professionnelle : sociétaire ${titre} ${nom} (${profKycDisplay}) disposant d'une activité cohérente avec l'encaissement.`,
                     `Proportionnalité et absence d'anomalie : ${!isHabProduct && valBienDinars > 0 ? `valeur déclarée de ${valBienFmt}, ` : ""}aucun fractionnement suspect ni profil PEP/PPE.`
                 ];
             } else if (topAlert.code === "SCEN_04") {
                 points = [
                     `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${amlProfile.pays}).`,
-                    `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agencyInfo.displayWithCode}.`,
+                    `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agenceDetailsStr}.`,
                     `Diligences KYC et criblage : résidence et activité établies en Tunisie (${profKycDisplay}), criblage sanctions / gel des avoirs négatif.`
                 ];
             } else {
@@ -1425,7 +1428,7 @@ Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénario
                     : "";
                 points = [
                     `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${topAlert.valeurs}${seuilText}).`,
-                    `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agencyInfo.displayWithCode}.`,
+                    `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agenceDetailsStr}.`,
                     `Analyse KYC : sociétaire ${titre} ${nom} (${profKycDisplay}), justification économique vérifiée, absence d'indice LCB-FT.`
                 ];
             }
