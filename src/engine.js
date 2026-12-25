@@ -294,10 +294,9 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
     matchRule: matchInfo.rule
   };
 
-  // 1. Raison de clôture (RegTools) - brève et rédigée comme une analyse humaine
-  const raisonCloture = scenario.motifClotureTemplate
-    ? scenario.motifClotureTemplate(data, matchInfo.rule || {})
-    : `Dossier vérifié sur le ${data.produitCourt} (${data.profNaturelle}), aucun élément suspect relevé.`;
+  // 1. Raison de clôture (RegTools) - simple, claire et rédigée comme une analyse humaine
+  const produitControle = data.libelleProduit || data.produit;
+  const raisonCloture = `Après vérification, l'alerte « ${scenario.description} » (${data.valeurFmt}) sur le contrat ${produitControle} est cohérente avec le dossier du client. Aucun élément suspect n'a été relevé ; le dossier peut être clôturé sans suite.`;
 
   // 2. Note d'investigation (RegTools) - détaillée avec produit contracté et agence mappée
   const noteInvestigation = scenario.noteInvestigationTemplate
