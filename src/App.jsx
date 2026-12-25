@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { db } from './firebase.js';
 import { collection, onSnapshot, addDoc, doc, updateDoc, deleteDoc, setDoc, writeBatch } from 'firebase/firestore';
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { getGroupe, SEUILS, checkAlert, AML_SCENARIOS, BRANCHES_MAPPING, detectBranchAndSystem, evaluateStrongSuspicion } from './engine.js';
+import { getGroupe, SEUILS, checkAlert, AML_SCENARIOS, BRANCHES_MAPPING, AGENCES_MAPPING, detectBranchAndSystem, evaluateStrongSuspicion } from './engine.js';
 
 const resolveClientAssessment = (client, simData) => {
   if (!simData || !simData.results) return null;
@@ -839,9 +839,21 @@ const ResultPanel = ({ results, client, riskScore, suspicionAssessment }) => {
 };
 
 const SettingsPanel = () => {
-  const [activeTab, setActiveTab] = useState("referentiel"); // "referentiel", "mapping" ou "seuils"
+  const [activeTab, setActiveTab] = useState("referentiel"); // "referentiel", "mapping", "agences" ou "seuils"
   const [seuils, setSeuils] = useState(SEUILS);
   const [modified, setModified] = useState(false);
+  const [agencySearch, setAgencySearch] = useState("");
+  const [copiedAgencyEmail, setCopiedAgencyEmail] = useState(null);
+
+  const agencies = Object.values(AGENCES_MAPPING).sort((a, b) =>
+    String(a.code).localeCompare(String(b.code), 'fr', { numeric: true })
+  );
+  const normalizedAgencySearch = agencySearch.trim().toLowerCase();
+  const filteredAgencies = agencies.filter(agency =>
+    !normalizedAgencySearch ||
+    [agency.code, agency.nom, agency.type, agency.delegation, agency.gouvernorat, agency.chef, agency.messagerie]
+      .some(value => String(value || "").toLowerCase().includes(normalizedAgencySearch))
+  );
 
   const handleSeuilChange = (indicateur, groupe, risque, valeur) => {
     const newSeuils = JSON.parse(JSON.stringify(seuils));
@@ -863,6 +875,28 @@ const SettingsPanel = () => {
     setSeuils(SEUILS);
     setModified(false);
     alert("Seuils réinitialisés à la valeur par défaut !");
+  };
+
+  const copyAgencyEmail = async (email, code) => {
+    if (!email) return;
+    try {
+      await navigator.clipboard.writeText(email);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = email;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      if (!copied) {
+        alert("Impossible de copier l'adresse e-mail.");
+        return;
+      }
+    }
+    setCopiedAgencyEmail(code);
+    setTimeout(() => setCopiedAgencyEmail(current => current === code ? null : current), 2000);
   };
 
   const exportMappingToExcel = () => {
@@ -1010,6 +1044,75 @@ const SettingsPanel = () => {
     }
   };
 
+  const exportAgenciesToExcel = () => {
+    const rows = agencies.map(agency => ({
+      "Code agence / succursale": agency.code,
+      "Nom": agency.nom,
+      "Type": agency.type,
+      "Délégation": agency.delegation,
+      "Gouvernorat": agency.gouvernorat,
+      "Responsable": agency.chef,
+      "Adresse e-mail": agency.messagerie || "Non renseignée"
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [
+      { wch: 18 }, { wch: 34 }, { wch: 18 }, { wch: 22 },
+      { wch: 22 }, { wch: 30 }, { wch: 34 }
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Agences & succursales");
+    XLSX.writeFile(wb, "Referentiel_Agences_Succursales_AML.xlsx");
+  };
+
+  const exportAgenciesToPDF = () => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      alert("Veuillez autoriser les fenêtres pop-up pour générer le PDF.");
+      return;
+    }
+    const escapeHtml = value => String(value || "—")
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    const rowsHtml = agencies.map(agency => `
+      <tr>
+        <td><strong>${escapeHtml(agency.code)}</strong></td>
+        <td>${escapeHtml(agency.nom)}</td>
+        <td>${escapeHtml(agency.type)}</td>
+        <td>${escapeHtml(agency.delegation)}</td>
+        <td>${escapeHtml(agency.gouvernorat)}</td>
+        <td>${escapeHtml(agency.chef)}</td>
+        <td>${escapeHtml(agency.messagerie || "Non renseignée")}</td>
+      </tr>`).join('');
+    printWindow.document.open();
+    printWindow.document.write(`<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Référentiel des agences et succursales</title>
+  <style>
+    @page { size: landscape; margin: 10mm; }
+    body { font-family: Arial, sans-serif; color: #0f172a; font-size: 9px; }
+    h1 { font-size: 17px; margin-bottom: 4px; }
+    p { color: #475569; margin-top: 0; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #cbd5e1; padding: 5px; text-align: left; vertical-align: top; }
+    th { background: #e2e8f0; }
+    tr:nth-child(even) { background: #f8fafc; }
+  </style>
+</head>
+<body>
+  <h1>Référentiel des agences et succursales</h1>
+  <p>${agencies.length} entrées · Édité le ${new Date().toLocaleDateString('fr-TN')}</p>
+  <table>
+    <thead><tr><th>Code</th><th>Nom</th><th>Type</th><th>Délégation</th><th>Gouvernorat</th><th>Responsable</th><th>E-mail</th></tr></thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+  <script>window.onload = () => setTimeout(() => window.print(), 300);</script>
+</body>
+</html>`);
+    printWindow.document.close();
+  };
+
   return (
     <div>
       <div className="panel-t">Référentiel & Configuration des 13 Scénarios AML</div>
@@ -1032,6 +1135,13 @@ const SettingsPanel = () => {
           onClick={() => setActiveTab('mapping')}
         >
           🏛️ Dictionnaire de Mapping des Branches (C_BR, N_CIE, N_BRA)
+        </button>
+        <button
+          type="button"
+          className={`input-mode-btn ${activeTab === 'agences' ? 'active' : ''}`}
+          onClick={() => setActiveTab('agences')}
+        >
+          📍 Dictionnaire des agences & succursales
         </button>
         <button
           type="button"
@@ -1194,6 +1304,90 @@ const SettingsPanel = () => {
               <li><strong>Branche Habitation (<code>B</code> - Codes 271-277 BEYTI) :</strong> Système source <code>auto</code>, déclenche spécifiquement le <strong>Scénario 08</strong> (Incohérence du capital multirisque habitation) en plus de S01, S02, S10.</li>
               <li><strong>Branche Vie & Épargne (<code>E</code> - Codes 600-604 EPARGNE) :</strong> Système source <code>vie encaissement / vie decaissement</code>. Déclenche exclusivement les scénarios d'épargne (<strong>S03, S05, S06, S07, S09, S11, S12, S13</strong>) et les seuils d'espèces Vie (5 000 DT).</li>
             </ul>
+          </div>
+        </div>
+      ) : activeTab === 'agences' ? (
+        <div className="card anim-up" style={{ padding: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+            <div>
+              <h3 style={{ margin: '0 0 6px 0', fontSize: '1.15rem' }}>📍 Dictionnaire des agences & succursales</h3>
+              <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+                Codes, coordonnées et rattachements issus du référentiel des agences. Recherchez par code, nom, type, délégation, gouvernorat, responsable ou e-mail.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <button type="button" className="btn-primary" style={{ background: '#107c41', color: '#fff' }} onClick={exportAgenciesToExcel}>
+                📗 Exporter vers Excel (.xlsx)
+              </button>
+              <button type="button" className="btn-primary" style={{ background: '#dc2626', color: '#fff' }} onClick={exportAgenciesToPDF}>
+                📄 Exporter vers PDF (.pdf)
+              </button>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+            <input
+              type="search"
+              value={agencySearch}
+              onChange={event => setAgencySearch(event.target.value)}
+              placeholder="Rechercher un code, une agence, un e-mail..."
+              aria-label="Rechercher une agence ou succursale"
+              style={{ minWidth: 280, maxWidth: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--border-color)', background: 'var(--bg-sec)', color: 'var(--text-primary)' }}
+            />
+            <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+              {filteredAgencies.length} sur {agencies.length} entrées · {agencies.filter(agency => agency.messagerie).length} e-mails renseignés
+            </span>
+          </div>
+
+          <div style={{ overflowX: 'auto' }}>
+            <table className="bulk-table" style={{ width: '100%', fontSize: '0.85rem' }}>
+              <thead>
+                <tr>
+                  <th style={{ width: 70 }}>Code</th>
+                  <th>Agence / succursale</th>
+                  <th>Type</th>
+                  <th>Délégation</th>
+                  <th>Gouvernorat</th>
+                  <th>Responsable</th>
+                  <th>E-mail de contact</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredAgencies.map(agency => (
+                  <tr key={agency.code}>
+                    <td style={{ textAlign: 'center', fontWeight: 700 }}>
+                      <span className="chip" style={{ background: 'var(--text-accent)', color: '#fff' }}>{agency.code}</span>
+                    </td>
+                    <td><strong>{agency.nom}</strong></td>
+                    <td><span className="chip">{agency.type || "—"}</span></td>
+                    <td>{agency.delegation || "—"}</td>
+                    <td>{agency.gouvernorat || "—"}</td>
+                    <td>{agency.chef || "—"}</td>
+                    <td>
+                      {agency.messagerie ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <a href={`mailto:${agency.messagerie}`} style={{ color: 'var(--text-accent)' }}>{agency.messagerie}</a>
+                          <button
+                            type="button"
+                            className="btn-sec btn-sm"
+                            onClick={() => copyAgencyEmail(agency.messagerie, agency.code)}
+                            aria-label={`Copier l'e-mail de ${agency.nom}`}
+                            title="Copier l'adresse e-mail"
+                          >
+                            {copiedAgencyEmail === agency.code ? "✓ Copié" : "📋 Copier"}
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ color: 'var(--text-secondary)' }}>Non renseignée</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {filteredAgencies.length === 0 && (
+                  <tr><td colSpan="7" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Aucune agence ou succursale trouvée.</td></tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       ) : (
