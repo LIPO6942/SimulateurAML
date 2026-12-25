@@ -465,7 +465,7 @@ const Header = ({ theme, toggleTheme }) => {
       <div className="hdr-ico">S</div>
       <div>
         <div className="hdr-t">Simulateur Indicateurs AML</div>
-        <div className="hdr-s">Monitoring LCB-FT</div>
+        <div className="hdr-s">Monitoring LCB-FT / FPADM</div>
       </div>
       <div className="hdr-r">
         <div className='user-info'>
@@ -995,7 +995,7 @@ const SettingsPanel = () => {
   <div class="hdr">
     <div>
       <div class="hdr-t">RÉFÉRENTIEL OFFICIEL DU MAPPING DES PRODUITS & BRANCHES D'ASSURANCE</div>
-      <div class="hdr-s">Dispositif de Surveillance LCB-FT / RegTools & Matrice des 13 Scénarios Réglementaires</div>
+      <div class="hdr-s">Dispositif de Surveillance LCB-FT / FPADM / RegTools & Matrice des 13 Scénarios Réglementaires</div>
     </div>
     <div style="text-align:right;">
       <span class="badge-d">Date d'édition : ${new Date().toLocaleDateString('fr-TN')}</span>
@@ -1021,7 +1021,7 @@ const SettingsPanel = () => {
   </table>
 
   <div class="ftr">
-    <div>MAE Assurances — Direction de la Conformité & Contrôle Permanent LCB-FT (Loi organique n°2015-26 modifiée par n°2019-09 ; Règlement CGA n°02/2019 modifié le 27 juin 2025)</div>
+    <div>MAE Assurances — Direction de la Conformité & Contrôle Permanent LCB-FT / FPADM (Loi organique n°2015-26 modifiée par n°2019-09 ; Règlement CGA n°02/2019 et avenant du 27 juin 2025 relatif au financement de la prolifération des armes)</div>
     <div>Export Automatisé Simulateur AML</div>
   </div>
 
@@ -1855,7 +1855,7 @@ const AlertSimPanel = ({ activeClient, selId, updateField, addClient, lancerHist
             <Field label="Activité professionnelle" as="select" value={currentData.activite} onChange={e => set("activite", e.target.value)}>
               {ACTIVITES.map(a => <option key={a}>{a}</option>)}
             </Field>
-            <Field label="Niveau de risque LCB-FT" as="select" value={currentData.niveauRisque} onChange={e => set("niveauRisque", e.target.value)}>
+            <Field label="Niveau de risque LCB-FT / FPADM" as="select" value={currentData.niveauRisque} onChange={e => set("niveauRisque", e.target.value)}>
               <option value="RM/RF">RM/RF (Risque Moyen / Faible)</option>
               <option value="RE">RE (Risque Élevé)</option>
             </Field>
