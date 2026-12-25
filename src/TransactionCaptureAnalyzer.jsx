@@ -1267,8 +1267,8 @@ export default function TransactionCaptureAnalyzer() {
               const doitDeclarer = isDS;
               const enInvestigation = isInvestigation;
               const defaultNonDeclarer = enInvestigation
-                ? `Aucune Déclaration de Soupçon (DS) à ce stade — Investigation complémentaire requise.\n\nLes éléments actuels nécessitent une vérification documentaire auprès de l'agence (${analyse.agence_libelle || agencyInfo.displayWithCode}) avant de statuer entre clôture ou escalade CTAF (Article 20 Loi n°2015-26).`
-                : `Il n'y a pas lieu de déclarer pour ce cas.\n\nLes vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté${analyse.produit_contracte ? ' (' + analyse.produit_contracte + ')' : ''} présente une justification économique avérée et ne requiert aucune transmission de déclaration de soupçon à la CTAF (Article 20 de la Loi n°2015-26).`;
+                ? `Aucune Déclaration de Soupçon (DS) à ce stade — Investigation complémentaire requise.\n\nLes éléments actuels nécessitent une vérification documentaire auprès de l'agence (${analyse.agence_libelle || agencyInfo.displayWithCode}) avant de statuer entre clôture ou escalade CTAF, au regard de l'article 125 de la Loi organique n°2015-26 et des articles 12-13 du Règlement CGA n°02/2019.`
+                : `Il n'y a pas lieu de déclarer pour ce cas.\n\nLes vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté${analyse.produit_contracte ? ' (' + analyse.produit_contracte + ')' : ''} ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
               const texteAAfficher = (!doitDeclarer && (!analyse.motif_soupcon_goaml || analyse.motif_soupcon_goaml.startsWith("DÉCLARATION DE SOUPÇON")))
                 ? defaultNonDeclarer
                 : (analyse.motif_soupcon_goaml || defaultNonDeclarer);
@@ -1285,7 +1285,7 @@ export default function TransactionCaptureAnalyzer() {
                     <div>
                       <div className="target-field-tag" style={card3TagStyle}>
                         {doitDeclarer
-                          ? "Signalement CTAF / goAML : Article 20 Loi n°2015-26"
+                          ? "Déclaration CTAF / goAML : art. 125 Loi n°2015-26 ; arts. 12-13 Règlement CGA n°02/2019"
                           : enInvestigation
                             ? "Contrôle CTAF / goAML : En attente d'investigation"
                             : "Contrôle CTAF / goAML : Aucune déclaration requise"}
