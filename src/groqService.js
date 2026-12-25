@@ -1528,6 +1528,55 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
 Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté (${productInfo.nomProduit}) présente une justification économique avérée et ne relève d'aucune obligation de déclaration de soupçon au titre de l'article 20 de la Loi n°2015-26.`;
     }
 
+    if (decision === "CLOTURE_SANS_SUITE") {
+        const metricLabels = {
+            SCEN_01: "capital assuré", SCEN_02: "prime versée", SCEN_03: "montant du rachat",
+            SCEN_04: "pays contrôlé", SCEN_05: "augmentation du capital assuré",
+            SCEN_06: "montant du rachat", SCEN_07: "changements du bénéficiaire",
+            SCEN_08: "capital assuré", SCEN_09: "nombre de contrats",
+            SCEN_10: "paiement en espèces", SCEN_11: "capital assuré",
+            SCEN_12: "cumul des primes vie", SCEN_13: "avance sur contrat"
+        };
+        const closureFacts = triggeredAlerts.slice(0, 2).map(alert => {
+            const metric = metricLabels[alert.code] || "élément contrôlé";
+            const value = alert.valeurs || montantFmt;
+            const threshold = alert.seuil && alert.seuil !== "Déclenché dans RegTools"
+                ? ` (seuil de référence : ${alert.seuil})`
+                : "";
+            return `${metric} : ${value}${threshold}`;
+        });
+        const codes = new Set(triggeredAlerts.map(alert => alert.code));
+        const hasCapitalAlert = ["SCEN_01", "SCEN_05", "SCEN_08", "SCEN_11"].some(code => codes.has(code));
+        const hasPrimeAlert = ["SCEN_02", "SCEN_10", "SCEN_12"].some(code => codes.has(code));
+        if (hasCapitalAlert && !hasPrimeAlert && montantDinars > 0) {
+            closureFacts.push(`prime payée : ${montantFmt}`);
+        } else if (hasPrimeAlert && !hasCapitalAlert && capitalAssureDinars > 0) {
+            closureFacts.push(`capital assuré : ${formatAmountTN(capitalAssureDinars)} DT`);
+        }
+        if (closureFacts.length === 0) {
+            closureFacts.push(isEspeces
+                ? `paiement en espèces : ${montantFmt} (seuil légal : 5 000 DT)`
+                : `prime payée : ${montantFmt}`);
+            if (capitalAssureDinars > 0) closureFacts.push(`capital assuré : ${formatAmountTN(capitalAssureDinars)} DT`);
+        }
+
+        const professionCloture = String(profKycDisplay || profNaturelle || prof || "non renseignée").trim();
+        const factsText = closureFacts.join("; ");
+        const closureContext = {
+            police,
+            nom,
+            valeurFmt: triggeredAlerts[0]?.valeurs || montantFmt,
+            primeFmt: montantFmt,
+            variantSeed: Number(options.variantSeed || 0)
+        };
+        raisonCloture = pickHumanVariant([
+            `Après vérification, ${factsText}. L'opération est cohérente avec la profession déclarée (${professionCloture}); clôture sans suite.`,
+            `Les éléments relevés sont ${factsText}. Au regard de l'activité déclarée (${professionCloture}), aucun élément suspect ne subsiste; rien à signaler.`,
+            `Le contrôle a porté sur ${factsText}. La profession déclarée (${professionCloture}) est cohérente avec le dossier; clôture sans suite.`,
+            `Après examen du dossier (${factsText}), l'opération est compatible avec le profil professionnel (${professionCloture}); le dossier peut être clôturé sans suite.`
+        ], closureContext, "CAPTURE_CLOTURE_SIMPLE");
+    }
+
     return {
         champs_extraits: {
             N_CLIENT: getFieldCI(rawFields, "N_CLIENT") || (hasFields ? "" : "670047"),
