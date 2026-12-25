@@ -953,6 +953,17 @@ export default function TransactionCaptureAnalyzer() {
                   )}
                   {(analyse.agence_info?.chef || agencyInfo.chef || analyse.agence_info?.messagerie || agencyInfo.messagerie) && (
                     <> · Contact : <strong>{[analyse.agence_info?.chef || agencyInfo.chef, analyse.agence_info?.messagerie || agencyInfo.messagerie].filter(Boolean).join(" / ")}</strong></>
+                  )}
+                  {(analyse.agence_info?.messagerie || agencyInfo.messagerie) && (
+                    <button
+                      type="button"
+                      className="btn-sec btn-sm"
+                      style={{ marginLeft: 6 }}
+                      onClick={() => copyToClipboard(analyse.agence_info?.messagerie || agencyInfo.messagerie, 'agency-email')}
+                      title="Copier l'adresse e-mail de l'agence ou succursale"
+                    >
+                      {copiedField === 'agency-email' ? "✓ E-mail copié" : "📋 Copier e-mail"}
+                    </button>
                   )} ·
                   Risque : <span className={`risk-badge risk-${(analyse.niveau_risque || analyse.niveauRisque || "FAIBLE").toLowerCase()}`}>{analyse.niveau_risque || analyse.niveauRisque || "FAIBLE"}</span>
                   {(isDS || isInvestigation) && (
