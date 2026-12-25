@@ -995,7 +995,7 @@ const SettingsPanel = () => {
   <div class="hdr">
     <div>
       <div class="hdr-t">RÉFÉRENTIEL OFFICIEL DU MAPPING DES PRODUITS & BRANCHES D'ASSURANCE</div>
-      <div class="hdr-s">Dispositif de Surveillance LCB-FT / FPADM / RegTools & Matrice des 13 Scénarios Réglementaires</div>
+      <div class="hdr-s">Dispositif de Surveillance LCB-FT / RegTools & Matrice des 13 Scénarios Réglementaires</div>
     </div>
     <div style="text-align:right;">
       <span class="badge-d">Date d'édition : ${new Date().toLocaleDateString('fr-TN')}</span>
