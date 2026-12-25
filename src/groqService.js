@@ -180,7 +180,7 @@ Ta mission est d'analyser une capture d'écran d'une transaction ou alerte AML (
 Règles d'évaluation AML pour le secteur assurances :
 - Scénario 01 / 11 (Capitaux Non-Vie & Vie) : seuils 70 000 DT (G1 Élève/Étudiant/Sans prof/Travailleur indépendant, 50 000 DT en RE), 150 000 DT (G2 Salarié/Fonctionnaire, 100 000 DT en RE), 200 000 DT (G3 Retraité, 160 000 DT en RE), 500 000 DT (G4 Chef d'entreprise/Prof libérale, 250 000 DT en RE).
 - Scénario 02 / 12 (Primes Non-Vie & Vie) : seuils 1 300 DT (G1, 800 DT RE), 3 000 DT (G2, 1 500 DT RE), 3 500 DT (G3, 2 500 DT RE), 7 000 DT (G4, 3 500 DT RE).
-- Seuil de paiement en espèces (Scénario 10) : paiement unitaire > 5 000 TND (5 000 000 millimes) OU primes unitaires <= 5 000 TND cumulant > 10 000 TND sur 1 an (avec M = 1 en Non-Vie ou Mode espèces en Vie).
+- Indicateur espèces du simulateur (Scénario 10) : déclencheur interne configuré à > 5 000 DT par versement ou à un cumul annuel > 10 000 DT pour des primes unitaires <= 5 000 DT. Ne pas présenter ces paramètres internes comme une interdiction légale. Le Règlement CGA n°02/2019, art. 7, prévoit une vigilance renforcée pour les primes en espèces d'au moins 5 000 DT, y compris plusieurs versements liés.
 - Cohérence socio-économique : Si le client exerce une profession établie cohérente avec le bien ou la prime -> Levée de doute légitime, Clôture justifiée (sauf fractionnement espèces > 10 000 DT sur 1 an qui requiert au moins une Investigation).
 - Si le client est sans profession, étudiant, ou incohérence flagrante -> Investigation requise (ou Déclaration de Soupçon si critères cumulatifs graves).
 
