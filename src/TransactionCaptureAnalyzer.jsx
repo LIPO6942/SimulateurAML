@@ -421,7 +421,13 @@ export default function TransactionCaptureAnalyzer() {
             montantRegToolsOverride: imgMontant
           }));
         } else {
-          setResult(aiResult);
+          setResult(applyLocalClosureWording(aiResult, nextFields, {
+            scenarioOverride: imgScen,
+            secondaryScenarioOverride,
+            groupeOverride: imgGrp,
+            risqueOverride: imgRisk,
+            montantRegToolsOverride: imgMontant
+          }));
         }
       } else {
         setLoadingStep("Évaluation experte LCB-FT en cours...");
@@ -432,7 +438,14 @@ export default function TransactionCaptureAnalyzer() {
           risqueOverride,
           montantRegToolsOverride
         });
-        setResult(aiResult);
+        setResult(applyLocalClosureWording(aiResult, extractedFields, {
+          scenarioOverride,
+          secondaryScenarioOverride,
+          groupeOverride,
+          risqueOverride,
+          montantRegToolsOverride,
+          variantSeed
+        }));
       }
     } catch (err) {
       console.warn("Erreur IA, bascule sur le moteur local :", err);
@@ -481,6 +494,20 @@ export default function TransactionCaptureAnalyzer() {
       setCopiedField(fieldName);
       setTimeout(() => setCopiedField(null), 2500);
     }
+  };
+
+  const applyLocalClosureWording = (aiResult, fields, options = {}) => {
+    if (aiResult?.analyse?.decision !== "CLOTURE_SANS_SUITE") return aiResult;
+    const localResult = evaluateTransactionLocally(fields, options);
+    const localReason = localResult?.analyse?.raison_cloture_regtools;
+    if (localResult?.analyse?.decision !== "CLOTURE_SANS_SUITE" || !localReason) return aiResult;
+    return {
+      ...aiResult,
+      analyse: {
+        ...aiResult.analyse,
+        raison_cloture_regtools: localReason
+      }
+    };
   };
 
   const analyse = result?.analyse || {};
