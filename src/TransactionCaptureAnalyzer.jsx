@@ -684,7 +684,18 @@ export default function TransactionCaptureAnalyzer() {
                   <span className="preview-chip">👤 Chef d'agence: <strong>{agencyInfo.chef}</strong></span>
                 )}
                 {agencyInfo.found && agencyInfo.messagerie && (
-                  <span className="preview-chip">✉️ Email agence: <strong>{agencyInfo.messagerie}</strong></span>
+                  <span className="preview-chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    ✉️ Email agence: <strong>{agencyInfo.messagerie}</strong>
+                    <button
+                      type="button"
+                      className="btn-sec btn-sm"
+                      onClick={() => copyToClipboard(agencyInfo.messagerie, 'agency-email')}
+                      aria-label={`Copier l'e-mail de ${agencyInfo.displayNoCode}`}
+                      title="Copier l'adresse e-mail de l'agence ou succursale"
+                    >
+                      {copiedField === 'agency-email' ? "✓ Copié" : "📋 Copier"}
+                    </button>
+                  </span>
                 )}
                 {rawStatutChip && (
                   <span className="preview-chip">⚠️ Statut contrat: <strong>{rawStatutChip}</strong></span>
