@@ -308,7 +308,7 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
     ? `Le seuil de référence applicable est de ${formatAmountTN(thresholdValue)} DT.`
     : "";
   const metricFact = `${metricLabel} : ${metricValue}`;
-  const professionCloture = data.professionKyc || data.profNaturelle || profession;
+  const professionCloture = data.profRegTools || data.profNaturelle || profession;
   const produitCloture = data.produit || data.produitCourt || "contrat concerné";
   const complementFact = [1, 5, 8, 11].includes(scenario.id) && primeFmt
     ? `; prime payée : ${primeFmt}`
