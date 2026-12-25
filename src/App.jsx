@@ -93,6 +93,7 @@ const LoginScreen = () => {
 
 function App() {
 
+  const [showRegulatoryReferences, setShowRegulatoryReferences] = useState(false);
   const [clients, setClients] = useState([]);
   const [history, setHistory] = useState([]);
   const [simResults, setSimResults] = useState({});
@@ -324,7 +325,8 @@ function App() {
 
   return (
     <div className="app">
-      <Header theme={theme} toggleTheme={toggleTheme} />
+      <Header theme={theme} toggleTheme={toggleTheme} onOpenLegal={() => setShowRegulatoryReferences(true)} />
+      {showRegulatoryReferences && <RegulatoryReferencesModal onClose={() => setShowRegulatoryReferences(false)} />}
       <Sidebar
         clients={clients}
         selId={selId}
@@ -458,16 +460,17 @@ const ErrorDisplay = ({ message, onClose }) => {
   );
 };
 
-const Header = ({ theme, toggleTheme }) => {
+const Header = ({ theme, toggleTheme, onOpenLegal }) => {
   const user = auth.currentUser;
   return (
     <header className="hdr">
       <div className="hdr-ico">S</div>
       <div>
         <div className="hdr-t">Simulateur Indicateurs AML</div>
-        <div className="hdr-s">Monitoring LCB-FT / FPADM</div>
+        <div className="hdr-s">Monitoring LCB-FT / FPADM (financement de la prolifération des armes de destruction massive)</div>
       </div>
       <div className="hdr-r">
+        <button className="legal-open-btn" onClick={onOpenLegal} title="Consulter les articles réglementaires">📚 Textes réglementaires</button>
         <div className='user-info'>
           {user.email}
         </div>
@@ -477,6 +480,132 @@ const Header = ({ theme, toggleTheme }) => {
         </button>
       </div>
     </header>
+  );
+};
+
+const RegulatoryReferencesModal = ({ onClose }) => {
+  useEffect(() => {
+    const handleEscape = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [onClose]);
+
+  return (
+    <div
+      className="legal-modal-overlay"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        className="legal-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="legal-modal-title"
+      >
+        <div className="legal-modal-header">
+          <div>
+            <h2 id="legal-modal-title">Textes réglementaires utiles</h2>
+            <p>Extraits pour le contrôle LCB-FT et le financement de la prolifération</p>
+          </div>
+          <button className="legal-modal-close" onClick={onClose} aria-label="Fermer la fenêtre">
+            ×
+          </button>
+        </div>
+
+        <div className="legal-modal-body">
+          <div className="legal-modal-intro">
+            <strong>FPADM (financement de la prolifération des armes de destruction massive)</strong>
+            <span>
+              L’avenant du 27 juin 2025 étend le périmètre du Règlement CGA n°02/2019 à ce volet.
+              Les scénarios et seuils de l’application ne sont pas modifiés par cet avenant.
+            </span>
+          </div>
+
+          <article className="legal-article-card">
+            <h3>Loi organique n°2015-26, article 125 — Déclaration de soupçon</h3>
+            <p>
+              La CTAF présente l’article 125 comme couvrant les opérations ou transactions soupçonnées
+              d’être liées au produit d’actes illicites ou au financement d’activités en rapport avec
+              des infractions terroristes, ainsi que les tentatives. Une déclaration peut aussi suivre
+              l’opération si de nouveaux renseignements font naître ce lien.
+            </p>
+            <a href="https://ctaf.gov.tn/?trk=public_post-text" target="_blank" rel="noreferrer">
+              Source CTAF — cas et moment de déclaration
+            </a>
+          </article>
+
+          <article className="legal-article-card">
+            <h3>Règlement CGA n°02/2019, article 4 — Données client non vérifiables</h3>
+            <p className="legal-quote">
+              « Si les informations demandées ne peuvent pas être vérifiées, sont insuffisantes ou
+              manifestement fictives, l’entreprise s’abstient d’effectuer ou de poursuivre l’opération
+              et envisage une déclaration d’opération suspecte. »
+            </p>
+          </article>
+
+          <article className="legal-article-card">
+            <h3>Article 5 — Vigilance continue et financement de la prolifération</h3>
+            <p className="legal-quote">
+              « Mettre à jour régulièrement les informations et documents relatifs aux clients et
+              exercer une vigilance constante. Examiner les opérations pour vérifier leur adéquation
+              avec les informations disponibles, l’activité, les risques et, le cas échéant, l’origine
+              des fonds. »
+            </p>
+            <p className="legal-quote">
+              « Détecter les personnes et entités inscrites dans les résolutions du Conseil de sécurité
+              relatives au financement de la prolifération des armes de destruction massive et prendre
+              les mesures nécessaires pour geler les fonds visés. »
+            </p>
+          </article>
+
+          <article className="legal-article-card">
+            <h3>Article 7 — Vigilance renforcée en espèces</h3>
+            <p className="legal-quote">
+              « Les primes d’assurance en espèces d’une valeur supérieure ou égale à cinq mille dinars,
+              y compris au moyen de plusieurs versements susceptibles de présenter des liens,
+              appellent des mesures de vigilance renforcée. »
+            </p>
+            <p>Ce repère n’est pas, à lui seul, une interdiction de paiement ni une déclaration automatique.</p>
+          </article>
+
+          <article className="legal-article-card">
+            <h3>Article 12 — Opérations inhabituelles</h3>
+            <p className="legal-quote">
+              « Prêter une attention particulière aux opérations ou transactions inhabituelles,
+              examiner dans la mesure du possible leur contexte et leur but, puis consigner par écrit
+              les résultats de cet examen. »
+            </p>
+          </article>
+
+          <article className="legal-article-card">
+            <h3>Article 13 — Suspension et déclaration à la CTAF</h3>
+            <p className="legal-quote">
+              « Si l’examen aboutit à des soupçons, suspendre temporairement l’opération ou la
+              transaction et la déclarer à la CTAF conformément au modèle établi. »
+            </p>
+            <p>
+              L’article prévoit aussi la déclaration après réalisation lorsque de nouvelles informations
+              font naître le soupçon, ainsi que pour les tentatives. La personne concernée ne doit pas
+              être informée de la déclaration ni des mesures qui en résultent.
+            </p>
+          </article>
+
+          <div className="legal-modal-sources">
+            <a
+              href="https://www.cga.gov.tn/index.php?L=0%27%27%27%2C%28&cHash=2077364c9a21137a45f49fbe303483a3&id=144&tx_ttnews%5Btt_news%5D=419"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Source CGA — Règlement n°02/2019 et avenant du 27 juin 2025
+            </a>
+            <span>Les extraits du règlement sont mis en forme pour faciliter la lecture.</span>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 };
 
@@ -1021,7 +1150,7 @@ const SettingsPanel = () => {
   </table>
 
   <div class="ftr">
-    <div>MAE Assurances — Direction de la Conformité & Contrôle Permanent LCB-FT / FPADM (Loi organique n°2015-26 modifiée par n°2019-09 ; Règlement CGA n°02/2019 et avenant du 27 juin 2025 relatif au financement de la prolifération des armes)</div>
+    <div>MAE Assurances — Direction de la Conformité & Contrôle Permanent LCB-FT ; FPADM (financement de la prolifération des armes de destruction massive). Références : Loi organique n°2015-26 modifiée par n°2019-09 ; Règlement CGA n°02/2019 et avenant du 27 juin 2025</div>
     <div>Export Automatisé Simulateur AML</div>
   </div>
 
@@ -1855,7 +1984,7 @@ const AlertSimPanel = ({ activeClient, selId, updateField, addClient, lancerHist
             <Field label="Activité professionnelle" as="select" value={currentData.activite} onChange={e => set("activite", e.target.value)}>
               {ACTIVITES.map(a => <option key={a}>{a}</option>)}
             </Field>
-            <Field label="Niveau de risque LCB-FT / FPADM" as="select" value={currentData.niveauRisque} onChange={e => set("niveauRisque", e.target.value)}>
+            <Field label="Niveau de risque LCB-FT / FPADM (financement de la prolifération des armes de destruction massive)" as="select" value={currentData.niveauRisque} onChange={e => set("niveauRisque", e.target.value)}>
               <option value="RM/RF">RM/RF (Risque Moyen / Faible)</option>
               <option value="RE">RE (Risque Élevé)</option>
             </Field>
