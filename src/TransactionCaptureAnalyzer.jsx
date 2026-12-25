@@ -488,12 +488,24 @@ export default function TransactionCaptureAnalyzer() {
   const isInvestigation = !isDS && (analyse.decision === "INVESTIGATION_REQUISE" || analyse.statut_recommande_regtools === "Investigation");
   const isCloture = !isDS && !isInvestigation;
   const fieldCount = Object.keys(extractedFields).length;
+  const rawSrcSysChip = String(getFieldCI(extractedFields, "source_system", "SOURCE_SYSTEM") || "").toLowerCase();
+  const rawTypeContratChip = String(getFieldCI(extractedFields, "Type de contrat", "type_de_contrat", "LIB_PRODUIT") || "").toLowerCase();
+  const isVieChip = rawSrcSysChip.includes("vie") || rawTypeContratChip.includes("epargne") || rawTypeContratChip.includes("vie") || rawTypeContratChip.includes("capitalisation");
   const rawAgence = getFieldCI(extractedFields, "AGENCE", "CODE_AGENCE", "C_AGENCE", "Canal de souscription", "canal_de_souscription", "agence");
   const agencyInfo = resolveAgencyInfo(rawAgence);
   const rawMaxCapField = getFieldCI(extractedFields, "MAX_CAP", "max_cap");
   const rawValVenteField = getFieldCI(extractedFields, "VAL_VENTE", "val_vente");
-  const rawCapChipVal = (rawMaxCapField && String(rawMaxCapField).trim() !== "0") ? rawMaxCapField : rawValVenteField;
-  const rawCapChipLabel = (rawMaxCapField && String(rawMaxCapField).trim() !== "0") ? "max_cap" : "VAL_VENTE";
+  const rawCapitalVieChip = isVieChip ? getFieldCI(extractedFields, "capital") : null;
+  const rawCapChipVal = (rawMaxCapField && String(rawMaxCapField).trim() !== "0")
+    ? rawMaxCapField
+    : (rawValVenteField && String(rawValVenteField).trim() !== "0")
+      ? rawValVenteField
+      : rawCapitalVieChip;
+  const rawCapChipLabel = (rawMaxCapField && String(rawMaxCapField).trim() !== "0")
+    ? "max_cap"
+    : (rawValVenteField && String(rawValVenteField).trim() !== "0")
+      ? "VAL_VENTE"
+      : "capital";
   const rawNomChip = getFieldCI(extractedFields, "NOM_ADH", "NomComplet_Souscripteur", "nom_souscripteur", "souscripteur", "nom");
   const rawProfChip = getFieldCI(extractedFields, "LIB_PROF", "Profession ou activite declaree du souscripteur", "profession_souscripteur", "profession", "activite");
   const rawCProfChip = getFieldCI(extractedFields, "C_PROF", "c_prof");
@@ -652,12 +664,12 @@ export default function TransactionCaptureAnalyzer() {
                 <span className="preview-chip">💰 Prime: <strong>{result?.analyse?.montant_converti_tnd || (rawPrimeChip ? rawPrimeChip + ' millimes' : "N/A")}</strong></span>
                 {rawCapChipVal && (
                   <span className="preview-chip">
-                    🏦 Capital ({rawCapChipLabel}): <strong>{parseMontantTnd(rawCapChipVal, 0).toLocaleString('fr-TN')} DT</strong>
+                    🏦 Capital ({rawCapChipLabel}): <strong>{parseMontantTnd(rawCapChipVal, 0, { isVie: isVieChip }).toLocaleString('fr-TN')} DT</strong>
                   </span>
                 )}
                 {montantRegToolsOverride && (
                   <span className="preview-chip" style={{ borderColor: 'var(--text-accent)' }}>
-                    🎯 Cumul RegTools: <strong>{parseMontantTnd(montantRegToolsOverride, 0).toLocaleString('fr-TN')} DT</strong>
+                    🎯 Cumul RegTools: <strong>{parseMontantTnd(montantRegToolsOverride, 0, { isVie: isVieChip }).toLocaleString('fr-TN')} DT</strong>
                   </span>
                 )}
                 <span className="preview-chip">

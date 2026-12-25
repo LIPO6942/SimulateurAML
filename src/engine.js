@@ -765,8 +765,24 @@ export function resolveProductInfo(profile = {}) {
   };
 }
 
+function parseDateFRorISO(val) {
+  const s = String(val || "").trim();
+  if (!s) return null;
+  const fr = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (fr) {
+    const d = new Date(Number(fr[3]), Number(fr[2]) - 1, Number(fr[1]));
+    return isNaN(d.getTime()) ? null : d;
+  }
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    const d = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    return isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+
 /**
- * Moteur principal : évalue un profil ou une transaction contre les 13 SCÉNARIOS RÉGLEMENTAIRES
+ * Moteur principal : évalue un profil ou une transaction contre les 13 scénarios
  */
 export function checkAlert(profile = {}) {
   const groupeSlug = profile.groupeOverride
@@ -958,15 +974,17 @@ export function checkAlert(profile = {}) {
     let isEarly = !!profile.rachatMoins90j;
 
     if (profile.dateSouscription && profile.dateOperation) {
-      const d1 = new Date(profile.dateSouscription);
-      const d2 = new Date(profile.dateOperation);
-      const diff = Math.floor((d2 - d1) / (1000 * 60 * 60 * 24));
-      if (!isNaN(diff)) {
-        diffDays = diff;
-        isEarly = diff < 90 && diff >= 0;
+      const d1 = parseDateFRorISO(profile.dateSouscription);
+      const d2 = parseDateFRorISO(profile.dateOperation);
+      if (d1 && d2) {
+        const diff = Math.floor((d2 - d1) / (1000 * 60 * 60 * 24));
+        if (!isNaN(diff)) {
+          diffDays = diff;
+          isEarly = diff < 90 && diff >= 0;
+        }
       }
     }
-    const isTrigger = sourceSys.includes("vie decaissement") || modifType.includes("rachat") || profile.typeOperation === "rachat" || isEarly;
+    const isTrigger = sourceSys.includes("vie decaissement") || modifType.includes("rachat") || profile.typeOperation === "rachat" || !!profile.rachatMoins90j;
     const isAlert = isTrigger && isEarly;
     const decisions = isAlert ? generateDecisionsForScenario(scen, { delai_jours: diffDays ?? "< 90", valeurFmt: `${diffDays ?? '< 90'} jours` }, profile) : null;
 

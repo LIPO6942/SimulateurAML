@@ -611,7 +611,8 @@ export function formatFieldsToText(fields) {
 /**
  * Convertit un montant brut (souvent en millimes dans les bases tunisiennes) en Dinars (TND)
  */
-export function parseMontantTnd(rawMontant, defaultVal = 0) {
+export function parseMontantTnd(rawMontant, defaultVal = 0, options = {}) {
+    const { isVie = false } = options || {};
     if (rawMontant === null || rawMontant === undefined || rawMontant === "") return defaultVal;
     let str = String(rawMontant).trim().replace(/\s/g, '');
     // Format séparateur de milliers avec virgules (ex: "80,000,000" ou "50,000,000")
@@ -624,7 +625,14 @@ export function parseMontantTnd(rawMontant, defaultVal = 0) {
     }
     const num = parseFloat(str);
     if (isNaN(num)) return defaultVal;
-    // S'il contient une décimale explicite (ex: 70.416 ou 5579.024), c'est déjà en Dinars
+    // En assurance Vie (ConformiteAML), les montants bruts sont en millimes suivis de 3 décimales (ex: 250000.000 = 250 DT, 1503000.000 = 1 503 DT, 136695756.636 = 136 695,757 DT)
+    if (isVie) {
+        if (num >= 10000 || (str.includes('.') && num >= 1000)) {
+            return num / 1000;
+        }
+        return num;
+    }
+    // S'il contient une décimale explicite en Non-Vie (ex: 70.416 ou 5579.024), c'est déjà en Dinars
     if (str.includes('.')) return num;
     // Dans les exports de bases tunisiennes (Auto/Irds, RegTools), les montants sont en millimes (ex: 70416 millimes = 70.416 TND)
     // Tout entier >= 10000 est en millimes et doit être divisé par 1000.
@@ -769,9 +777,9 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     const rawStatutCon = getFieldCI(rawFields, "STATUT_CON", "Statut du contrat", "statut_contrat");
     const statutContrat = (rawStatutCon || (cStatut === "0" ? "en vigueur" : cStatut === "2" ? "suspendu" : "")).toLowerCase();
 
-    // Traitement du montant (millimes vs Dinars)
+    // Traitement du montant (millimes vs Dinars ; en Vie les exports ont 3 décimales ".000" en millimes)
     const rawPrimeEncais = normFields.PRIME_ENCAIS ?? getFieldCI(rawFields, "montant");
-    const montantDinars = parseMontantTnd(rawPrimeEncais, hasFields ? 0 : 70.416);
+    const montantDinars = parseMontantTnd(rawPrimeEncais, hasFields ? 0 : 70.416, { isVie: isVieTx });
     const montantFmt = montantDinars.toLocaleString('fr-FR', { useGrouping: 'always', minimumFractionDigits: 3, maximumFractionDigits: 3 }) + " TND";
     const montantMillimesStr = rawPrimeEncais ? ` (${rawPrimeEncais} millimes)` : "";
 
@@ -779,7 +787,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     const rawValBien = (normFields.VAL_VENTE && String(normFields.VAL_VENTE).trim() !== "0")
         ? normFields.VAL_VENTE
         : normFields.VAL_NEUF;
-    const valBienDinars = parseMontantTnd(rawValBien, hasFields ? 0 : 20000);
+    const valBienDinars = parseMontantTnd(rawValBien, hasFields ? 0 : 20000, { isVie: isVieTx });
     const valBienFmt = valBienDinars.toLocaleString('fr-FR', { useGrouping: 'always' }) + " TND";
 
     // Mode d'encaissement : priorité à MODE_PAIEMENT (VIREMENT, CHEQUE, ESPECES...), sinon M (1 = Espèces)
@@ -858,13 +866,13 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     const rawCapContract = (normFields.MAX_CAP && String(normFields.MAX_CAP).trim() !== "0")
         ? normFields.MAX_CAP
         : normFields.VAL_VENTE;
-    const capitalAssureDinars = parseMontantTnd(rawCapContract, 0);
-    const montantRegToolsDinars = parseMontantTnd(options.montantRegToolsOverride ?? getFieldCI(rawFields, "MONTANT_REGTOOLS"), 0);
+    const capitalAssureDinars = parseMontantTnd(rawCapContract, 0, { isVie: isVieTx });
+    const montantRegToolsDinars = parseMontantTnd(options.montantRegToolsOverride ?? getFieldCI(rawFields, "MONTANT_REGTOOLS"), 0, { isVie: isVieTx });
     const effectiveCapNonVie = montantRegToolsDinars > 0 ? montantRegToolsDinars : capitalAssureDinars;
     const estCumulMultiContrats = montantRegToolsDinars > 0 && capitalAssureDinars > 0 && montantRegToolsDinars !== capitalAssureDinars;
 
     const rawCumul1AnField = getFieldCI(rawFields, "CUMUL_ESPECES_1AN", "cumulEspeces1An", "CUMUL_1AN", "SOMME_PRIMES_1AN", "SOMME_PRIMES_ENCAIS");
-    const explicitCumul1An = parseMontantTnd(rawCumul1AnField, 0);
+    const explicitCumul1An = parseMontantTnd(rawCumul1AnField, 0, { isVie: isVieTx });
     const cumulEspeces1AnDinars = explicitCumul1An > 0
         ? explicitCumul1An
         : ((scenarioOverride === "SCEN_10" || secondaryScenarioOverride === "SCEN_10") && isEspeces && montantDinars <= 5000 && montantRegToolsDinars > 10000
@@ -877,15 +885,15 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         return s === "true" || s === "1" || s === "oui" || s === "vrai" || s === "yes";
     };
     const paysRaw = getFieldCI(rawFields, "pays") || getFieldCI(rawFields, "PAYS") || getFieldCI(rawFields, "NAT_LIB") || "Tunisie";
-    const valeurRachatVal = parseMontantTnd(getFieldCI(rawFields, "VAL_RACHAT") ?? getFieldCI(rawFields, "RACHAT") ?? getFieldCI(rawFields, "valeurRachat"), 0);
-    const montantAvanceVal = parseMontantTnd(getFieldCI(rawFields, "MONTANT_AVANCE") ?? getFieldCI(rawFields, "AVANCE") ?? getFieldCI(rawFields, "montantAvance"), 0);
+    const valeurRachatVal = parseMontantTnd(getFieldCI(rawFields, "VAL_RACHAT") ?? getFieldCI(rawFields, "RACHAT") ?? getFieldCI(rawFields, "valeurRachat"), 0, { isVie: isVieTx });
+    const montantAvanceVal = parseMontantTnd(getFieldCI(rawFields, "MONTANT_AVANCE") ?? getFieldCI(rawFields, "AVANCE") ?? getFieldCI(rawFields, "montantAvance"), 0, { isVie: isVieTx });
     const modTypeRaw = getFieldCI(rawFields, "modification_type") || getFieldCI(rawFields, "TYPE_OP") || "";
     const typeOpRaw = getFieldCI(rawFields, "typeOperation") || (valeurRachatVal > 0 ? "rachat" : montantAvanceVal > 0 ? "avance" : "souscription");
 
     const rawPrimesVerseesVie = getFieldCI(rawFields, "Montant total des primes versees", "montant total des primes versees", "primesVieTotales", "primesVieCumulees", "PRIMES_VIE_CUMULEES");
-    const primesVieTotalesVal = parseMontantTnd(rawPrimesVerseesVie, 0);
-    const capitalVieRawVal = parseMontantTnd(getFieldCI(rawFields, "capital"), 0);
-    const capitalPreviousRawVal = parseMontantTnd(getFieldCI(rawFields, "Capital_previous", "capital_previous"), 0);
+    const primesVieTotalesVal = parseMontantTnd(rawPrimesVerseesVie, 0, { isVie: isVieTx });
+    const capitalVieRawVal = parseMontantTnd(getFieldCI(rawFields, "capital"), 0, { isVie: isVieTx });
+    const capitalPreviousRawVal = parseMontantTnd(getFieldCI(rawFields, "Capital_previous", "capital_previous"), 0, { isVie: isVieTx });
 
     // Évaluation via le moteur officiel des 13 scénarios
     const amlProfile = {
