@@ -1540,10 +1540,7 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
         const closureFacts = triggeredAlerts.slice(0, 2).map(alert => {
             const metric = metricLabels[alert.code] || "élément contrôlé";
             const value = alert.valeurs || montantFmt;
-            const threshold = alert.seuil && alert.seuil !== "Déclenché dans RegTools"
-                ? ` (seuil de référence : ${alert.seuil})`
-                : "";
-            return `${metric} : ${value}${threshold}`;
+            return `${metric} : ${value}`;
         });
         const codes = new Set(triggeredAlerts.map(alert => alert.code));
         const hasCapitalAlert = ["SCEN_01", "SCEN_05", "SCEN_08", "SCEN_11"].some(code => codes.has(code));
@@ -1555,25 +1552,31 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
         }
         if (closureFacts.length === 0) {
             closureFacts.push(isEspeces
-                ? `paiement en espèces : ${montantFmt} (seuil légal : 5 000 DT)`
+                ? `paiement en espèces : ${montantFmt}`
                 : `prime payée : ${montantFmt}`);
             if (capitalAssureDinars > 0) closureFacts.push(`capital assuré : ${formatAmountTN(capitalAssureDinars)} DT`);
         }
 
-        const professionCloture = String(profKycDisplay || profNaturelle || prof || "non renseignée").trim();
+        const professionCloture = String(profInfo.regToolsActivity || profNaturelle || prof || "non renseignée").trim();
+        const produitCloture = productInfo.nomProduit || productInfo.libelleComplet || "produit contracté";
         const factsText = closureFacts.join("; ");
+        const primaryAlert = triggeredAlerts[0];
+        const threshold = primaryAlert?.seuil && primaryAlert.seuil !== "Déclenché dans RegTools"
+            ? primaryAlert.seuil
+            : (!primaryAlert && isEspeces ? "5 000 DT" : "");
+        const thresholdSentence = threshold ? `Seuil de référence applicable : ${threshold}.` : "";
         const closureContext = {
             police,
             nom,
-            valeurFmt: triggeredAlerts[0]?.valeurs || montantFmt,
+            valeurFmt: primaryAlert?.valeurs || montantFmt,
             primeFmt: montantFmt,
             variantSeed: Number(options.variantSeed || 0)
         };
         raisonCloture = pickHumanVariant([
-            `Après vérification, ${factsText}. L'opération est cohérente avec la profession déclarée (${professionCloture}); clôture sans suite.`,
-            `Les éléments relevés sont ${factsText}. Au regard de l'activité déclarée (${professionCloture}), aucun élément suspect ne subsiste; rien à signaler.`,
-            `Le contrôle a porté sur ${factsText}. La profession déclarée (${professionCloture}) est cohérente avec le dossier; clôture sans suite.`,
-            `Après examen du dossier (${factsText}), l'opération est compatible avec le profil professionnel (${professionCloture}); le dossier peut être clôturé sans suite.`
+            `Après vérification, ${factsText} pour le produit ${produitCloture}.${thresholdSentence ? ` ${thresholdSentence}` : ""} La profession déclarée (${professionCloture}) et les informations du dossier sont cohérentes avec l'opération; clôture sans suite.`,
+            `Sur le produit ${produitCloture}, les éléments vérifiés sont ${factsText}. L'activité déclarée (${professionCloture}) correspond aux informations du client; rien à signaler.`,
+            `Les informations du contrat ${produitCloture} indiquent ${factsText}. Après examen de la profession déclarée (${professionCloture}), aucun autre élément suspect n'a été relevé; clôture sans suite.`,
+            `Pour le contrat ${produitCloture}, ${factsText}. Le profil professionnel (${professionCloture}) est compatible avec les informations du dossier; le dossier peut être clôturé sans suite.`
         ], closureContext, "CAPTURE_CLOTURE_SIMPLE");
     }
 
