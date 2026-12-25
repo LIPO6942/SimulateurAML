@@ -304,18 +304,21 @@ export function generateDecisionsForScenario(scenario, matchInfo, client) {
   const metricLabel = metricLabels[scenario.id] || "montant vérifié";
   const metricValue = matchInfo.valeurFmt || (matchInfo.valeur !== undefined ? `${matchInfo.valeur} DT` : "valeur vérifiée");
   const thresholdValue = Number(matchInfo.rule?.seuilDT || (matchInfo.rule?.seuilMillimes ? matchInfo.rule.seuilMillimes / 1000 : 0));
-  const thresholdText = thresholdValue > 0 ? ` (seuil de référence : ${formatAmountTN(thresholdValue)} DT)` : "";
-  const metricFact = `${metricLabel} constaté : ${metricValue}${thresholdText}`;
+  const thresholdSentence = thresholdValue > 0
+    ? `Le seuil de référence applicable est de ${formatAmountTN(thresholdValue)} DT.`
+    : "";
+  const metricFact = `${metricLabel} : ${metricValue}`;
   const professionCloture = data.professionKyc || data.profNaturelle || profession;
+  const produitCloture = data.produit || data.produitCourt || "contrat concerné";
   const complementFact = [1, 5, 8, 11].includes(scenario.id) && primeFmt
     ? `; prime payée : ${primeFmt}`
     : ([2, 12].includes(scenario.id) && data.capitalContratFmt ? `; capital assuré : ${data.capitalContratFmt}` : "");
   const closureContext = { police, nom, valeurFmt: metricValue, primeFmt, variantSeed: data.variantSeed };
   const raisonCloture = pickHumanVariant([
-    `Après vérification, ${metricFact}${complementFact}. La profession déclarée (${professionCloture}) est cohérente avec le dossier; clôture sans suite.`,
-    `Le contrôle porte sur ${metricFact}${complementFact}. Au regard de l'activité de ${professionCloture}, aucun autre élément suspect n'a été relevé; rien à signaler.`,
-    `${metricFact.charAt(0).toUpperCase() + metricFact.slice(1)}${complementFact}. L'examen du dossier et la profession déclarée (${professionCloture}) expliquent l'opération; clôture sans suite.`,
-    `Les éléments vérifiés sont : ${metricFact}${complementFact}. L'activité déclarée (${professionCloture}) est compatible avec l'opération; le dossier peut être clôturé sans suite.`
+    `Après vérification, ${metricFact}${complementFact} pour le produit ${produitCloture}. ${thresholdSentence} La profession déclarée (${professionCloture}) et les informations du dossier sont cohérentes avec l'opération; clôture sans suite.`,
+    `Pour le produit ${produitCloture}, ${metricFact}${complementFact}. L'activité déclarée (${professionCloture}) est cohérente avec les informations du client; rien à signaler.`,
+    `Les données du contrat ${produitCloture} indiquent ${metricFact}${complementFact}. Au regard de la profession de ${professionCloture}, l'opération est expliquée par le dossier; clôture sans suite.`,
+    `Le dossier client concerne ${produitCloture} : ${metricFact}${complementFact}. La profession déclarée (${professionCloture}) est compatible avec l'opération; le dossier peut être clôturé sans suite.`
   ], closureContext, `CLOTURE_SIMPLE_${scenario.code || scenario.id}`);
 
   // 2. Note d'investigation (RegTools) - détaillée avec produit contracté et agence mappée
