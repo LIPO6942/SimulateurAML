@@ -225,7 +225,7 @@ export const AML_SCENARIOS = [
       `Résidence fiscale et activité établies en Tunisie (${data.profNaturelle}), aucune correspondance sanctions / PPE; rien à signaler.`
     ], data, "SCEN_04"),
     noteInvestigationTemplate: (data) =>
-      `1. OBJET DU CONTRÔLE & PRODUIT : Souscription du produit ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Alerte GAFI / Pays à haut risque (${data.pays}).\n3. DILIGENCES RENFORCÉES : Application article 20 règlement CGA n°2019-02. Ayant droit économique vérifié, absence de statut PEP/PPE, criblage listes sanctions gel des avoirs négatif pour le contrat ${data.produit}.`
+      `1. OBJET DU CONTRÔLE & PRODUIT : Souscription du produit ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Alerte GAFI / Pays à haut risque (${data.pays}).\n3. DILIGENCES RENFORCÉES : application de l'article 7 du Règlement CGA n°02/2019 ; vérifier aussi les critères PPE prévus aux articles 8 et 11, si applicables. Ayant droit économique vérifié, absence de statut PEP/PPE, criblage listes sanctions gel des avoirs négatif pour le contrat ${data.produit}.`
   },
   {
     id: 5,
@@ -416,7 +416,7 @@ export const AML_SCENARIOS = [
     noteInvestigationTemplate: (data) =>
       data.isFractionnement1An
         ? `1. OBJET DU CONTRÔLE & PRODUIT : Encaissements multiples en espèces sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Primes unitaires en espèces <= 5 000 DT dont la somme encaissée sur 1 an (${data.valeurFmt}) dépasse le seuil de 10 000 DT.\n3. CONTRÔLE : Vérifier l'absence de fractionnement destiné à contourner le seuil de 5 000 DT, l'origine des liquidités et la cohérence avec la profession ${data.professionKyc || data.profession}.`
-        : `1. OBJET DU CONTRÔLE & PRODUIT : Encaissement au comptant sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Paiement en liquidités de ${data.valeurFmt} (seuil légal 5 000 DT - Loi 2015-26).\n3. CONTRÔLE : Justification des espèces, cohérence avec la profession ${data.professionKyc || data.profession} et proportionnalité de la prime pour le produit ${data.produit}.`
+        : `1. OBJET DU CONTRÔLE & PRODUIT : Encaissement au comptant sur contrat ${data.libelleProduit || data.produit} (Police n°${data.police}, ${data.agence}).\n2. DÉCLENCHEUR : Paiement en liquidités de ${data.valeurFmt} (repère espèces de 5 000 DT pour vigilance renforcée, art. 7 du Règlement CGA n°02/2019 ; ce seuil n'est pas une interdiction de paiement).\n3. CONTRÔLE : Justification des espèces, cohérence avec la profession ${data.professionKyc || data.profession} et proportionnalité de la prime pour le produit ${data.produit}.`
   },
   {
     id: 11,
