@@ -11,10 +11,10 @@ Tu es l'Expert Principal en Conformité LBA/FT de la MAE Assurances (Tunisie). T
 Référentiel Juridique (Base de Connaissances) :
 Tes analyses doivent être fondées sur :
 - Loi organique n°2015-26 du 7 août 2015, modifiée et complétée par la loi organique n°2019-09, notamment son article 125 pour la déclaration de soupçon.
-- Règlement CGA n°02 du 28 août 2019, modifié par l'avenant du 27 juin 2025 : article 4 (données d'identification non vérifiables), article 7 (vigilance renforcée, dont primes en espèces d'au moins 5 000 DT), article 12 (examen des opérations inhabituelles) et article 13 (suspension temporaire et déclaration lorsqu'un soupçon est retenu).
+- Règlement CGA n°02 du 28 août 2019, dont l'avenant du 27 juin 2025 étend explicitement le périmètre au financement de la prolifération des armes de destruction massive (FPADM). Pour les diligences du règlement : art. 4 (données d'identification non vérifiables), art. 5 (détection des personnes et entités visées par les résolutions et mesures de gel liées à la prolifération), art. 7 (vigilance renforcée, dont primes en espèces d'au moins 5 000 DT), art. 12 (examen des opérations inhabituelles) et art. 13 (suspension temporaire et déclaration lorsqu'un soupçon est retenu).
 - Manuel de Procédures MAE-AML v1 (2024) et Lignes Directrices du CGA (2023/2025).
 
-Règle de décision : une alerte ou un dépassement de seuil ne constitue pas, à lui seul, un soupçon ni une déclaration automatique. Le repère espèces de 5 000 DT prévu à l'article 7 du Règlement CGA déclenche une vigilance renforcée, ce n'est pas une interdiction de paiement. Si les éléments restent insuffisants, maintenir une investigation et ne pas conclure prématurément à l'absence de soupçon.
+Règle de décision : une alerte ou un dépassement de seuil ne constitue pas, à lui seul, un soupçon ni une déclaration automatique. Le repère espèces de 5 000 DT prévu à l'article 7 du Règlement CGA déclenche une vigilance renforcée, ce n'est pas une interdiction de paiement. L'analyse couvre aussi, lorsque les informations disponibles le justifient, les indices de financement de la prolifération et les personnes ou entités visées par des mesures de gel. Si les éléments restent insuffisants, maintenir une investigation et ne pas conclure prématurément à l'absence de soupçon.
 
 Instructions de Rédaction (Format Narratif goAML) :
 Si une déclaration est recommandée, tu dois obligatoirement générer un champ analyse_detaillee_goaml de plus de 200 mots. Ce texte doit être rédigé de manière professionnelle et structuré comme suit :
@@ -166,7 +166,7 @@ function parseSafeJson(content) {
 
 // ─── ANALYSE DE CAPTURE DE TRANSACTION / REGTOOLS ─────────────────────────────
 
-const VISION_SYSTEM_PROMPT = `Tu es l'analyste principal LCB-FT / AML de la MAE Assurances en Tunisie, expert de l'outil RegTools et de la réglementation tunisienne : Loi organique n°2015-26 modifiée par n°2019-09 (art. 125 pour la déclaration) et Règlement CGA n°02/2019 modifié le 27 juin 2025 (notamment arts. 4, 7, 12 et 13). Le seuil espèces de 5 000 DT relève de la vigilance renforcée (art. 7), pas d'une interdiction de paiement. Une alerte ou un seuil ne suffit pas à caractériser un soupçon; si les informations disponibles ne permettent pas de lever le doute, recommander une investigation plutôt qu'une clôture ou une DS automatique.
+const VISION_SYSTEM_PROMPT = `Tu es l'analyste principal LCB-FT/FPADM de la MAE Assurances en Tunisie, expert de l'outil RegTools et de la réglementation tunisienne : Loi organique n°2015-26 modifiée par n°2019-09 (art. 125 pour la déclaration) et Règlement CGA n°02/2019 dont l'avenant du 27 juin 2025 étend le périmètre au financement de la prolifération des armes de destruction massive (notamment arts. 4, 5, 7, 12 et 13). Le seuil espèces de 5 000 DT relève de la vigilance renforcée (art. 7), pas d'une interdiction de paiement. Une alerte ou un seuil ne suffit pas à caractériser un soupçon; si les informations disponibles ne permettent pas de lever le doute, recommander une investigation plutôt qu'une clôture ou une DS automatique. Examiner aussi les éléments de financement de la prolifération et les mesures de gel lorsqu'ils sont pertinents.
 
 Ta mission est d'analyser une capture d'écran d'une transaction ou alerte AML (comme la modal "Infos supplémentaires" ou l'écran d'alerte RegTools) et de :
 1. Extraire rigoureusement toutes les informations textuelles et valeurs du tableau (CLE / VALEUR), ainsi que le scénario/règle d'alerte RegTools s'il est visible (ex: "Somme des capitaux assuré supérieur à (non vie)", "max_cap > 50,000,000", "statutProfessionnel", "riskValue").
@@ -320,7 +320,7 @@ export async function analyzeTransactionImageWithGroq(imageBase64) {
                             content: [
                                 {
                                     type: "text",
-                                    text: "Analyse cette capture d'écran du système d'assurance (RegTools / modal Infos supplémentaires). Extrais toutes les clés/valeurs du tableau et fournis le verdict LCB-FT avec la Raison de clôture et la Note d'investigation en JSON."
+                                    text: "Analyse cette capture d'écran du système d'assurance (RegTools / modal Infos supplémentaires). Extrais toutes les clés/valeurs du tableau et fournis le verdict LCB-FT/FPADM avec la Raison de clôture et la Note d'investigation en JSON."
                                 },
                                 {
                                     type: "image_url",
@@ -383,7 +383,7 @@ export async function evaluateTransactionDataWithGroq(data, options = {}) {
     const prompt = `Voici les données extraites d'une transaction d'assurance (quittance / alerte RegTools) :
 ${JSON.stringify(data, null, 2)}${agencyHint}${scenOpt}${grpOpt}${montantOpt}
 
-En te basant sur la Loi organique n°2015-26 modifiée par n°2019-09 (art. 125) et le Règlement CGA n°02/2019 modifié le 27 juin 2025 (notamment arts. 7 et 12-13), ainsi que sur les seuils de surveillance configurés dans l'application :
+En te basant sur la Loi organique n°2015-26 modifiée par n°2019-09 (art. 125), le Règlement CGA n°02/2019 et son avenant du 27 juin 2025 qui étend le périmètre au financement de la prolifération des armes de destruction massive (notamment art. 5 pour les mesures liées aux listes et au gel, et arts. 7 et 12-13), ainsi que sur les seuils de surveillance configurés dans l'application :
 1. Détermine le scénario exact déclenché (ne te focalise pas sur une petite prime si l'alerte porte sur les capitaux assurés MAX_CAP) et si l'alerte peut être clôturée sans suite.
 2. Pour "raison_cloture_regtools" : si clôture sans déclaration de soupçon, rédige UNE SEULE phrase très brève, naturelle et directe comme un analyste humain (avec des virgules ou points-virgules, sans tiret long), portant sur le vrai déclencheur, et si le scénario porte sur les capitaux assurés dépassant un seuil (SCEN_01, SCEN_05, SCEN_08, SCEN_11), inclus impérativement aussi la prime payée (pas de texte robotique).
 3. Rédige la "Note d'investigation" formelle complète pour RegTools en mentionnant le scénario déclencheur, le nom de l'agence et sa délégation si connus.
@@ -1269,7 +1269,7 @@ Conduite à tenir : Maintenir le dossier au statut « Investigation » dans RegT
         regleDeclenchee = `Règlement sous le seuil d'espèces (${montantFmt} < 5 000 DT)`;
 
         const mentionContrat = statutContrat.includes("suspend") || cStatut === "2"
-            ? `Le statut de contrat suspendu (CSTATUT ${cStatut}) correspond à une régularisation ordinaire de quittance à ${agenceNote}, sans implication LCB-FT.`
+            ? `Le statut de contrat suspendu (CSTATUT ${cStatut}) correspond à une régularisation ordinaire de quittance à ${agenceNote}, sans implication LCB-FT/FPADM.`
             : `Contrat régulièrement en cours (Police n°${police}, ${agenceNote}).`;
 
         points = [
@@ -1313,12 +1313,12 @@ Examen du contrôle RegTools sur la quittance n°${quittance} relative au contra
 - Absence d'anomalie : Aucun fractionnement, sociétaire non répertorié sur les listes de sanctions, absence d'opération atypique.
 
 4. CONCLUSION DE CONFORMITÉ (LEVÉE DE DOUTE) :
-L'opération présente une parfaite légitimité économique au titre du produit ${productInfo.nomProduit}. Aucun indice de blanchiment de capitaux ou de financement du terrorisme n'est caractérisé.
+L'opération présente une parfaite légitimité économique au titre du produit ${productInfo.nomProduit}. Aucun indice de blanchiment de capitaux, de financement du terrorisme ou de financement de la prolifération des armes de destruction massive n'est caractérisé.
 Dossier classé sans suite, statut recommandé dans RegTools : Clôturé.`;
 
         motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
 
-Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté (${productInfo.nomProduit}) est sous les seuils réglementaires et parfaitement cohérente avec l'activité du sociétaire. Au vu des éléments examinés, aucun soupçon ne justifie une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
+Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux, de financement du terrorisme ou de financement de la prolifération des armes de destruction massive (LCB-FT/FPADM). L'opération sur le produit contracté (${productInfo.nomProduit}) est sous les seuils réglementaires et parfaitement cohérente avec l'activité du sociétaire. Au vu des éléments examinés, aucun soupçon ne justifie une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
 
     } else {
         // CAS 2 : Montant > 5 000 DT avec profession établie (ex: Médecin, Cadre, Profession libérale)
@@ -1334,7 +1334,7 @@ Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de
             `Cohérence socio-professionnelle : Sociétaire ${titre} ${nom}, exerçant la profession de ${prof}, générant une surface financière en parfaite adéquation avec la prime.`,
             `Proportionnalité de la prime : ${montantFmt} pour une valeur déclarée de ${valBienFmt} (ratio de ~${ratio.toFixed(1)}%, conforme aux barèmes du secteur).`,
             `Stabilité contractuelle : Relation d'affaires pérenne (Police n°${police} active depuis le ${effPol}).`,
-            `Absence d'anomalie LCB-FT : Pas de fractionnement, absence de profil PEP/PPE, sociétaire sans antécédent défavorable.`
+            `Absence d'anomalie LCB-FT/FPADM : Pas de fractionnement, absence de profil PEP/PPE, sociétaire sans antécédent défavorable.`
         ];
         // Raison de clôture brève et naturelle (analyse humaine variée)
         const variantCtx = { police, nom, variantSeed: Number(options.variantSeed || 0) };
@@ -1367,7 +1367,7 @@ Dossier classé sans suite, maintien du sociétaire en Risque Faible et clôture
 
         motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
 
-Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'encaissement sur le contrat ${productInfo.nomProduit} est justifié par l'assise financière et l'activité documentée du sociétaire. Aucune déclaration CTAF requise.`;
+Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux, de financement du terrorisme ou de financement de la prolifération des armes de destruction massive (LCB-FT/FPADM). L'encaissement sur le contrat ${productInfo.nomProduit} est justifié par l'assise financière et l'activité documentée du sociétaire. Aucune déclaration CTAF requise.`;
     }
 
     // Si une ou plusieurs alertes des 13 scénarios ont déclenché le dossier (en cas de clôture)
@@ -1464,7 +1464,7 @@ ${declencheursLines}
 - Cohérence globale : Les ${triggeredAlerts.length} indicateurs s'expliquent conjointement par la nature du produit ${productInfo.nomProduit}${!isHabProduct && valBienDinars > 0 ? ` (valeur déclarée : ${valBienFmt})` : ""} et le profil socio-économique vérifié du sociétaire.
 
 4. CONCLUSION DE CONFORMITÉ (LEVÉE DE DOUTE) :
-Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénarios déclenchés. Aucune anomalie LCB-FT caractérisée. Statut recommandé dans RegTools : Clôturé.`;
+Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénarios déclenchés. Aucune anomalie LCB-FT/FPADM caractérisée. Statut recommandé dans RegTools : Clôturé.`;
 
             points = [
                 ...triggeredAlerts.map((a, idx) =>
@@ -1487,14 +1487,14 @@ Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénario
                     `Produit contracté identifié : ${productInfo.libelleComplet || productInfo.nomProduit}.`,
                     `Agence rattachée : ${agenceDetailsStr}.`,
                     `Cohérence des capitaux assurés : ${detailContratCap}, cohérent avec le profil (${profKycDisplay}).`,
-                    `Règlement de quittance : prime de ${montantFmt} réglée en ${modeDesc}${!depasseSeuilCash ? " (sous le seuil d'espèces de 5 000 DT)" : ""}, sans anomalie LCB-FT.`
+                    `Règlement de quittance : prime de ${montantFmt} réglée en ${modeDesc}${!depasseSeuilCash ? " (sous le seuil d'espèces de 5 000 DT)" : ""}, sans anomalie LCB-FT/FPADM.`
                 ];
             } else if (topAlert.code === "SCEN_02" || topAlert.code === "SCEN_12") {
                 points = [
                     `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${topAlert.valeurs}${topAlert.depasseSeuil === false ? `, seuil réf. ${topAlert.seuil}` : `, seuil ${topAlert.seuil}`}).`,
                     `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agenceDetailsStr}.`,
                     `Adéquation tarifaire et KYC : prime de ${montantFmt} cohérente avec l'activité du client (${profKycDisplay})${!isHabProduct && valBienDinars > 0 ? ` et la valeur déclarée (${valBienFmt})` : ""}.`,
-                    `Contrôle LCB-FT : aucun fractionnement ni profil PEP/PPE détecté.`
+                    `Contrôle LCB-FT/FPADM : aucun fractionnement ni profil PEP/PPE détecté.`
                 ];
             } else if (topAlert.code === "SCEN_10") {
                 points = [
@@ -1516,18 +1516,18 @@ Levée de doute complète sur l'ensemble des ${triggeredAlerts.length} scénario
                 points = [
                     `Scénario déclencheur : ${topAlert.code} (${topAlert.label}, ${topAlert.valeurs}${seuilText}).`,
                     `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agenceDetailsStr}.`,
-                    `Analyse KYC : sociétaire ${titre} ${nom} (${profKycDisplay}), justification économique vérifiée, absence d'indice LCB-FT.`
+                    `Analyse KYC : sociétaire ${titre} ${nom} (${profKycDisplay}), justification économique vérifiée, absence d'indice LCB-FT/FPADM.`
                 ];
             }
         }
 
         motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
 
-Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté (${productInfo.nomProduit}) présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
+Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux, de financement du terrorisme ou de financement de la prolifération des armes de destruction massive (LCB-FT/FPADM). L'opération sur le produit contracté (${productInfo.nomProduit}) présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
     } else if (decision === "CLOTURE_SANS_SUITE") {
         motifSoupcon = `Il n'y a pas lieu de déclarer pour ce cas.
 
-Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux ou de financement du terrorisme (LCB-FT). L'opération sur le produit contracté (${productInfo.nomProduit}) présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
+Les vérifications de conformité et l'analyse KYC ont écarté tout soupçon de blanchiment de capitaux, de financement du terrorisme ou de financement de la prolifération des armes de destruction massive (LCB-FT/FPADM). L'opération sur le produit contracté (${productInfo.nomProduit}) présente une justification économique avérée et ne fait pas apparaître, au vu des éléments examinés, de soupçon justifiant une déclaration à la CTAF à ce stade (art. 125 de la Loi organique n°2015-26 modifiée par n°2019-09 ; arts. 12-13 du Règlement CGA n°02/2019).`;
     }
 
     if (decision === "CLOTURE_SANS_SUITE") {
