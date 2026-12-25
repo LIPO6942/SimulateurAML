@@ -1099,6 +1099,84 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
     let noteInvestigation = "";
     let motifSoupcon = "";
 
+    const buildSimpleInvestigationFacts = (motifsList = []) => {
+        const modeSimple = isEspeces ? "en espèces" : `par ${mode.toLowerCase()}`;
+        const codesSet = new Set(triggeredAlerts.map(a => a.code));
+        const causes = [];
+
+        const scen10A = triggeredAlerts.find(a => a.code === "SCEN_10");
+        if (scen10A) {
+            if (scen10A.isFractionnement1An) {
+                causes.push(`cumul de paiements en espèces de ${formatAmountTN(scen10A.cumulEspeces1An || cumulEspeces1AnDinars)} DT sur 1 an (> 10 000 DT par primes <= 5 000 DT)`);
+            } else {
+                causes.push(`paiement en espèces de ${montantFmt} dépassant le seuil légal de 5 000 DT`);
+            }
+        }
+        const primeAlert = triggeredAlerts.find(a => a.code === "SCEN_02" || a.code === "SCEN_12");
+        if (primeAlert) {
+            causes.push(
+                primeAlert.code === "SCEN_12"
+                    ? `cumul de primes vie de ${primeAlert.valeurs} supérieur au seuil de ${primeAlert.seuil}`
+                    : `prime de ${primeAlert.valeurs} supérieure au seuil de ${primeAlert.seuil}`
+            );
+        }
+        const capAlert = triggeredAlerts.find(a => a.code === "SCEN_01" || a.code === "SCEN_08" || a.code === "SCEN_11");
+        if (capAlert) {
+            causes.push(`capital assuré de ${capAlert.valeurs} supérieur au seuil de ${capAlert.seuil}`);
+        }
+        if (codesSet.has("SCEN_04")) {
+            causes.push(`lien avec un pays sous surveillance GAFI (${amlProfile.pays})`);
+        }
+        if (codesSet.has("SCEN_06")) {
+            causes.push("demande de rachat précoce (< 90 jours)");
+        } else if (codesSet.has("SCEN_03")) {
+            causes.push(`rachat vie important (${formatAmountTN(valeurRachatVal || montantDinars)} DT)`);
+        }
+        if (codesSet.has("SCEN_07")) {
+            causes.push("changements fréquents de bénéficiaire (>= 3)");
+        }
+        if (codesSet.has("SCEN_13")) {
+            causes.push(`avance sur contrat vie (${formatAmountTN(montantAvanceVal || montantDinars)} DT)`);
+        }
+        if (codesSet.has("SCEN_05")) {
+            causes.push("augmentation importante du capital assuré");
+        }
+        if (codesSet.has("SCEN_09")) {
+            causes.push("souscriptions multiples de contrats vie en moins de 3 ans");
+        }
+        if (isEtudiantOuSansProf) {
+            causes.push(
+                causes.length > 0
+                    ? `profil sans revenu régulier (${profNaturelle})`
+                    : `montant de ${montantFmt} ${modeSimple} atypique pour un profil sans revenu régulier (${profNaturelle})`
+            );
+        }
+        if (risqueOverride === "RE") {
+            causes.push("client classé Risque Élevé (RE)");
+        }
+
+        const resumeCauses = causes.length > 1
+            ? `${causes.slice(0, -1).join(", ")} et ${causes[causes.length - 1]}`
+            : (causes[0] || motifsList[0] || `opération de ${montantFmt} ${modeSimple} à vérifier`);
+        const primeDejaCite = resumeCauses.includes(montantFmt) || !!primeAlert;
+        const capComplement = (!capAlert && (effectiveCapNonVie > 0 || (isVieTx && capitalVieRawVal > 0)))
+            ? `capital ${formatAmountTN(effectiveCapNonVie || capitalVieRawVal)} DT`
+            : "";
+        const contextParts = [
+            !isEtudiantOuSansProf ? `profil ${profNaturelle}` : "",
+            produitCourt,
+            !primeDejaCite ? `${montantFmt} ${modeSimple}` : "",
+            capComplement
+        ].filter(Boolean).join(", ");
+        const pieceDemandee = codesSet.has("SCEN_04")
+            ? "justificatif de résidence et d'origine des fonds"
+            : (codesSet.has("SCEN_06") || codesSet.has("SCEN_07") || codesSet.has("SCEN_13"))
+                ? "justificatif de l'opération et origine des fonds"
+                : "justificatif d'origine des fonds et de revenus";
+
+        return { modeSimple, resumeCauses, contextParts, pieceDemandee };
+    };
+
     if (suspicionAssessment.niveau === 3) {
         // NIVEAU 3 : SOUPÇON FORT (Faisceau d'indices concordants → Déclaration de Soupçon CTAF recommandée)
         decision = "DECLARATION_SOUPCON";
@@ -1108,6 +1186,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
         regleDeclenchee = triggeredAlerts.length > 0
             ? triggeredAlerts.map(formatAlertRule).join(" | ")
             : `Convergence d'indices LCB-FT (Soupçon fort)`;
+        const { resumeCauses, contextParts } = buildSimpleInvestigationFacts(suspicionAssessment.motifs);
         points = [
             `⚙️ Origine : Alerte système interne (Simulateur 3 niveaux), et non une alerte générée par RegTools.`,
             `🔴 Niveau 3 : Soupçon fort caractérisé (${suspicionAssessment.motifs.length} critère${suspicionAssessment.motifs.length > 1 ? "s" : ""} cumulatif${suspicionAssessment.motifs.length > 1 ? "s" : ""}), Déclaration de Soupçon CTAF recommandée.`,
@@ -1115,7 +1194,7 @@ export function evaluateTransactionLocally(rawFields = {}, options = {}) {
             `Sociétaire : ${titre} ${nom} (${profKycDisplay}, risque ${risqueOverride === "RE" ? "RE" : "RM/RF"}), Agence : ${agenceDetailsStr}.`,
             `Opération : ${productInfo.nomProduit}, prime de ${montantFmt} réglée en ${mode}${capitalAssureDinars > 0 ? `, capital garanti ${formatAmountTN(capitalAssureDinars)} DT` : ""}.`
         ];
-        raisonCloture = `NE PAS CLÔTURER : convergence d'indices graves (${suspicionAssessment.motifs[0]}); escalade conformité et DS CTAF recommandée (${agenceCourt}).`;
+        raisonCloture = `NE PAS CLÔTURER (DS CTAF) : dossier à risque critique pour ${resumeCauses} (${contextParts}); escalade conformité requise auprès de ${agenceCourt}.`;
         noteInvestigation = `1. OBJET DU CONTRÔLE & PRODUIT :
 Examen prioritaire sur la quittance n°${quittance} du contrat ${productInfo.libelleComplet} (Police n°${police}, ${agenceNote}) pour un règlement de ${montantFmt} (${mode}).
 
@@ -1144,9 +1223,7 @@ Alerte système interne du simulateur 3 niveaux (distincte des alertes généré
         const motifsNiv2 = suspicionAssessment.motifs.length > 0
             ? suspicionAssessment.motifs
             : [`Prime de ${montantFmt} atypique pour le profil déclaré (${profKycDisplay}); justificatif d'origine des fonds requis`];
-        const multiPrefixNiv2 = triggeredAlerts.length >= 2
-            ? `${triggeredAlerts.length} scénarios cumulés (${triggeredAlerts.map(a => a.code).join(" + ")}) : `
-            : "";
+        const { resumeCauses, contextParts, pieceDemandee } = buildSimpleInvestigationFacts(motifsNiv2);
         points = [
             `⚙️ Origine : Alerte système interne (Simulateur 3 niveaux), et non une alerte générée par RegTools.`,
             `🟠 Niveau 2, Investigation requise : vérification documentaire en agence nécessaire avant toute décision de DS.`,
@@ -1157,9 +1234,7 @@ Alerte système interne du simulateur 3 niveaux (distincte des alertes généré
             `Produit et Agence : ${productInfo.libelleComplet || productInfo.nomProduit}, ${agenceDetailsStr}.`,
             `Opération : prime de ${montantFmt}${montantMillimesStr} en ${mode}${capitalAssureDinars > 0 ? ` (capital ${formatAmountTN(capitalAssureDinars)} DT)` : ""}.`
         ];
-        raisonCloture = isEtudiantOuSansProf
-            ? `${multiPrefixNiv2}Règlement de ${montantFmt} atypique pour un profil ${profNaturelle}; justificatif d'origine des fonds demandé (${agenceCourt}).`
-            : `${multiPrefixNiv2}Vérification documentaire requise auprès de ${agenceCourt} (${motifsNiv2[0]}) avant clôture ou escalade.`;
+        raisonCloture = `Investigation demandée : ${resumeCauses} (${contextParts}); ${pieceDemandee} requis auprès de ${agenceCourt}.`;
         const scenSectionNiv2 = triggeredAlerts.length > 0
             ? `\n\n2. SCÉNARIOS RÉGLEMENTAIRES DÉCLENCHÉS (${triggeredAlerts.length}) :\n${triggeredAlerts.map(a => `- ${formatAlertRule(a)}`).join("\n")}`
             : "";
